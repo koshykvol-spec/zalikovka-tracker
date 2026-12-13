@@ -160,10 +160,6 @@
 
   .cell-grade input { width: 100%; font-family: 'IBM Plex Mono', monospace; font-size: 15px; font-weight: 600; text-align: center; background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 4px; padding: 6px 2px; color: var(--ink); }
   .cell-grade input.has-grade { border-color: var(--green); color: var(--green); background: var(--green-bg); }
-  .cell-grade input.teacher { border-style: double; border-width: 3px; cursor: not-allowed; }
-  .submit-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 2px 4px 8px 4px; font-size: 13px; color: var(--ink-soft); }
-  .submit-btn { font: inherit; font-size: 13px; font-weight: 600; padding: 5px 12px; border-radius: 4px; border: 1px solid var(--rule); background: var(--paper-raised); color: var(--ink); cursor: pointer; }
-  .submit-btn:disabled { opacity: .5; cursor: wait; }
   .cell-grade input::placeholder { color: var(--ink-faint); font-weight: 400; }
 
   .cell-note input { width: 100%; background: transparent; border: none; border-bottom: 1px dashed var(--rule); font-size: 13px; color: var(--ink-soft); padding: 5px 2px; font-family: 'Inter', sans-serif; }
@@ -248,7 +244,7 @@
         <circle class="ring-fg" id="ringFg" cx="50" cy="50" r="42" stroke-dasharray="264" stroke-dashoffset="264"></circle>
       </svg>
       <div>
-        <div class="ring-center"><span id="ringCount">0/34</span></div>
+        <div class="ring-center"><span id="ringCount">0/74</span></div>
         <div class="ring-label">робіт виконано</div>
       </div>
     </div>
@@ -289,7 +285,7 @@
     getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
   import {
-    getFirestore, doc, getDoc, setDoc, onSnapshot, serverTimestamp, collection, query, where
+    getFirestore, doc, getDoc, setDoc, onSnapshot, serverTimestamp
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
   /* ======================================================================
@@ -308,8 +304,6 @@
     appId: "1:747704370216:web:05cb278c12da29939da11d"
   };
   const ALLOWED_DOMAIN = "vvpc.com.ua";
-  // URL веб-застосунку Apps Script (apps_script_Code.gs). Порожній рядок — кнопки «Здати звіт» приховані.
-  const UPLOAD_URL = "https://script.google.com/macros/s/AKfycbwuARrLyZzUYtPgMt-yyThq-XHEk25-voKs0DmB1HOyZD7vYY8cJSOz3dlfuEld3wVgwg/exec";
   /* ====================================================================== */
 
   const app = initializeApp(firebaseConfig);
@@ -317,46 +311,89 @@
   const db = getFirestore(app);
 
   var WORKS = [
-    {id:1, theme:1, title:"Апаратне забезпечення інформаційних систем. Основні компоненти системного блока"},
-    {id:2, theme:1, title:"Апаратне забезпечення інформаційних систем (практичне заняття)"},
+    {id:1, theme:1, title:"Мережеве обладнання: мережеві адаптери, комутатори, маршрутизатори, точки доступу"},
+    {id:2, theme:1, title:"Середовища передавання даних: кабелі «кручена пара», оптоволокно, Wi-Fi. Обтискання кабелю та його тестування"},
     {id:3, theme:1, title:"BIOS/CMOS Setup"},
     {id:4, theme:1, title:"Підготовка до встановлення ОС Windows 10. Файлові системи. Інсталяція ОС Windows 10"},
     {id:5, theme:1, title:"Підготовка до встановлення операційної системи Windows"},
     {id:6, theme:1, title:"Інсталяція ОС Windows 10 на віртуальну машину"},
     {id:7, theme:1, title:"Налаштування ОС і ПК"},
-    {id:8, theme:1, title:"Налагоджування параметрів ОС Windows (Частина 1)"},
-    {id:9, theme:1, title:"Налагоджування параметрів ОС Windows (Частина 2)"},
+    {id:8, theme:1, title:"Налагоджування параметрів ОС Windows: система, персоналізація, облікові записи користувачів"},
+    {id:9, theme:1, title:"Налагоджування параметрів ОС Windows: мережа й Інтернет, оновлення, конфіденційність і безпека"},
     {id:10, theme:1, title:"Конфігурування операційної системи"},
     {id:11, theme:1, title:"Налаштування параметрів електроживлення комп'ютера, додаткові можливості", mkr:true},
     {id:12, theme:2, title:"Налаштування профілів користувачів, параметри завантаження, змінні середовища Windows"},
     {id:13, theme:2, title:"Архівування файлів. Принципи стиснення інформації"},
     {id:14, theme:2, title:"Налагоджування апаратних пристроїв і усунення неполадок"},
     {id:15, theme:2, title:"Адміністрування операційної системи Windows"},
-    {id:16, theme:2, title:"Встановлення та налаштування сканера, принтера"},
+    {id:16, theme:2, title:"Встановлення та налаштування мережевого принтера і сканера. Сервер друку"},
     {id:17, theme:2, title:"Диспетчер задач. Перегляд системних подій. Моніторинг продуктивності комп'ютера"},
-    {id:18, theme:2, title:"Використання утиліт. Дефрагментація диску. Перевірка диску. Очищення диску"},
+    {id:18, theme:2, title:"IP-адресація, DHCP, DNS. Мережеві утиліти ping, ipconfig, tracert, nslookup"},
     {id:19, theme:2, title:"Мережні архітектури"},
     {id:20, theme:2, title:"Під'єднання комп'ютерів до локальної мережі"},
     {id:21, theme:2, title:"Налагодження, використання та діагностика локальних комп'ютерних мереж для роботи"},
-    {id:22, theme:2, title:"Обмін інформацією у локальній мережі"},
+    {id:22, theme:2, title:"Обмін інформацією у локальній мережі. Створення мережних папок і надання доступу до них"},
     {id:23, theme:2, title:"Адміністрування локальної комп'ютерної мережі"},
     {id:24, theme:2, title:"Контроль, управління і підтримка мережних ресурсів", mkr:true},
     {id:25, theme:3, title:"Класифікація програмного забезпечення. Інсталяція та деінсталяція ПЗ"},
     {id:26, theme:3, title:"Типи та види організаційної техніки"},
     {id:27, theme:3, title:"Зчитування та запис інформації на CD та DVD диски"},
     {id:28, theme:3, title:"Обслуговування HDD та SSD дисків, флеш-накопичувачів"},
-    {id:29, theme:3, title:"Тривимірний друк. 3D принтери"},
+    {id:29, theme:3, title:"Віддалений доступ до комп'ютера. Налаштування RDP та сервісів віддаленої допомоги"},
     {id:30, theme:3, title:"Застосування QR-кодів в освітньому процесі"},
-    {id:31, theme:3, title:"Онлайн-сервіси розпізнавання тексту (OCR). Перевірка граматики і правопису"},
-    {id:32, theme:3, title:"Сканування, розпізнавання та редагування тексту в онлайн-сервісах. Перетворення PDF-зображень у Word"},
+    {id:31, theme:3, title:"Робота з PDF-документами: редагування, об'єднання та розділення, захист паролем"},
+    {id:32, theme:3, title:"Електронний підпис і сервіси електронних послуг"},
     {id:33, theme:3, title:"Автоматизація перекладу тексту. Перевірка граматики"},
-    {id:34, theme:3, title:"Макетування та друкування документів", mkr:true}
+    {id:34, theme:3, title:"Макетування та друкування ділових документів (бланки, листи, довідки)", mkr:true},
+    {id:35, theme:4, title:"Моделі OSI та TCP/IP. Протоколи мережі Інтернет"},
+    {id:36, theme:4, title:"Налаштування маршрутизатора: підключення до Інтернету, Wi-Fi, безпека бездротової мережі"},
+    {id:37, theme:4, title:"Спільне використання ресурсів локальної мережі: права доступу, групи користувачів, мережні диски"},
+    {id:38, theme:4, title:"Організаційна структура INTERNET. Сервіси INTERNET. Провайдери"},
+    {id:39, theme:4, title:"Структура вебсайтів, різновиди вебсайтів. Етапи створення вебсайтів"},
+    {id:40, theme:4, title:"Поняття про засоби автоматизованого розроблення вебсайтів"},
+    {id:41, theme:4, title:"Редактор вебсайтів з графічним інтерфейсом: створення структури сайту та сторінок"},
+    {id:42, theme:4, title:"Редактор вебсайтів: тема оформлення, меню, мультимедійні елементи та форми"},
+    {id:43, theme:4, title:"Поняття про систему керування вмістом сайту (CMS)"},
+    {id:44, theme:4, title:"Поняття хостингу та розміщення сайту в мережі Інтернет"},
+    {id:45, theme:4, title:"Захист інформації в мережі"},
+    {id:46, theme:4, title:"Interland. Безпека дітей: захист особистих даних і паролів, розпізнавання фішингу"},
+    {id:47, theme:4, title:"Interland. Безпека дітей: кібербулінг, етична поведінка та конфіденційність у соціальних мережах"},
+    {id:48, theme:4, title:"Брандмауер, VPN, надійні паролі та двофакторна автентифікація"},
+    {id:49, theme:4, title:"Налаштування параметрів браузерів"},
+    {id:50, theme:4, title:"Пошукові системи: ефективний пошук, оператори, оцінювання достовірності джерел", mkr:true},
+    {id:51, theme:5, title:"Хмарне сховище Google Drive: створення, організація файлів і налаштування доступу"},
+    {id:52, theme:5, title:"Google Drive: спільна робота з документами, коментарі та історія версій"},
+    {id:53, theme:5, title:"Створення й ведення власного Google-сайту"},
+    {id:54, theme:5, title:"Налаштування власного сайту. Наповнення контентом"},
+    {id:55, theme:5, title:"Створення Google-презентацій та опублікування їх на сайті"},
+    {id:56, theme:5, title:"Створення презентацій на сервісі Canva та опублікування їх на сайті"},
+    {id:57, theme:5, title:"Створення Prezi-презентацій та опублікування їх на сайті"},
+    {id:58, theme:5, title:"Програмне забезпечення для онлайн-презентацій Powtoon"},
+    {id:59, theme:5, title:"Створення інтерактивної публікації в Canva (резюме)"},
+    {id:60, theme:5, title:"Робота з відеосервісом YouTube та сервісом Canva для опублікування відео на сайті"},
+    {id:61, theme:5, title:"Онлайн-інструменти для візуалізації матеріалу. Інфографіка"},
+    {id:62, theme:5, title:"Створення інтерактивної публікації в Canva (Інфографіка)", mkr:true},
+    {id:63, theme:6, title:"Створення форм засобами Google Forms"},
+    {id:64, theme:6, title:"Опрацювання результатів анкетування та тестування у Google Forms"},
+    {id:65, theme:6, title:"Створення опитування (анкети) на онлайн-сервісі survio.com. Опрацювання результатів анкетування"},
+    {id:66, theme:6, title:"Створення інтерактивних flash-ігор на сервісі Wordwall"},
+    {id:67, theme:6, title:"Онлайн-інструменти для візуалізації матеріалу: створення стрічки часу"},
+    {id:68, theme:6, title:"Створення віртуальних інтерактивних дошок Padlet для спільної роботи"},
+    {id:69, theme:6, title:"Робота з онлайн-генераторами ребусів, логотипів, написів, хмарою слів"},
+    {id:70, theme:6, title:"Використання онлайн-сервісу LearningApps.org"},
+    {id:71, theme:6, title:"Використання ресурсу Code.org"},
+    {id:72, theme:6, title:"Google Classroom: створення класу, запрошення учасників і публікація матеріалів"},
+    {id:73, theme:6, title:"Google Classroom: завдання, оцінювання та відгуки"},
+    {id:74, theme:6, title:"Електронні журнали на сервісі «Нові знання»", mkr:true}
   ];
 
   var THEMES = {
     1: {name: "Тема 1", full: "Основні поняття ІСМ"},
-    2: {name: "Тема 2", full: "Локальні комп'ютерні мережі"},
-    3: {name: "Тема 3", full: "ПК. Програмне забезпечення"}
+    2: {name: "Тема 2", full: "Адміністрування ОС та локальні комп'ютерні мережі"},
+    3: {name: "Тема 3", full: "ПК. Програмне забезпечення"},
+    4: {name: "Тема 4", full: "Комп'ютерні мережі"},
+    5: {name: "Тема 5", full: "Хмарні сервіси"},
+    6: {name: "Тема 6", full: "Хмарні сервіси в навчанні"}
   };
 
   var STATUS = [
@@ -372,11 +409,6 @@
   var unsubscribeSnapshot = null;
   var saveTimer = null;
   var justWroteAt = 0;
-  var teacherGrades = {};          // {"5": {score, date}} — пише лише викладач (teacher_grades/{uid})
-  var unsubscribeTeacher = null;
-  var submissions = {};            // {5: {status, submittedAt, msg}} — здачі поточного студента
-  var unsubscribeSubs = null;
-  var submitEls = {};
 
   function safeGet(key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } }
   function safeSet(key, v) { try { window.localStorage.setItem(key, v); } catch (e) {} }
@@ -437,7 +469,7 @@
   var themeFractionEls = {}, themeRuleFillEls = {}, themeBarFillEls = {};
   var rowEls = {}, gradeInputEls = {}, statusButtonEls = {}, driveLineEls = {};
 
-  [1, 2, 3].forEach(function (themeId) {
+  [1, 2, 3, 4, 5, 6].forEach(function (themeId) {
     var section = document.createElement("section");
     section.className = "theme-section";
     var head = document.createElement("div");
@@ -462,7 +494,7 @@
       '<div class="theme-bar-track"><div class="theme-bar-fill" id="barfill-' + themeId + '" style="width:0%"></div></div>';
     themeBarsEl.appendChild(barRow);
   });
-  [1, 2, 3].forEach(function (themeId) { themeBarFillEls[themeId] = document.getElementById("barfill-" + themeId); });
+  [1, 2, 3, 4, 5, 6].forEach(function (themeId) { themeBarFillEls[themeId] = document.getElementById("barfill-" + themeId); });
 
   function slugifyTitle(title) {
     return title.split(/[\s,.()'"«»]+/).filter(Boolean).slice(0, 4).join("_").replace(/[\\/:*?<>|]/g, "");
@@ -572,23 +604,6 @@
     wrapper.appendChild(driveLine);
     driveLineEls[work.id] = driveLine;
 
-    var submitLine = document.createElement("div");
-    submitLine.className = "submit-line";
-    submitLine.hidden = !UPLOAD_URL;
-    var fileInp = document.createElement("input");
-    fileInp.type = "file"; fileInp.accept = ".docx"; fileInp.hidden = true;
-    var subBtn = document.createElement("button");
-    subBtn.type = "button"; subBtn.className = "submit-btn"; subBtn.textContent = "Здати звіт (.docx)";
-    var subMsg = document.createElement("span");
-    subBtn.addEventListener("click", function () { fileInp.click(); });
-    fileInp.addEventListener("change", function () {
-      if (fileInp.files[0]) submitReport(work, fileInp.files[0], subBtn, subMsg);
-      fileInp.value = "";
-    });
-    submitLine.appendChild(subBtn); submitLine.appendChild(fileInp); submitLine.appendChild(subMsg);
-    wrapper.appendChild(submitLine);
-    submitEls[work.id] = {btn: subBtn, msg: subMsg};
-
     rowEls[work.id] = wrapper;
     return wrapper;
   }
@@ -635,82 +650,16 @@
   var RING_C = 2 * Math.PI * 42;
   ringFg.setAttribute("stroke-dasharray", RING_C.toFixed(1));
 
-  async function submitReport(work, file, btn, msg) {
-    if (!currentUser) return;
-    if (!/\.docx$/i.test(file.name)) { msg.textContent = "Потрібен файл .docx"; return; }
-    if (file.size > 10 * 1024 * 1024) { msg.textContent = "Файл більший за 10 МБ"; return; }
-    btn.disabled = true; msg.textContent = "Завантаження…";
-    try {
-      var data = await new Promise(function (res, rej) {
-        var r = new FileReader();
-        r.onload = function () { res(String(r.result).split(",")[1]); };
-        r.onerror = function () { rej(new Error("Не вдалося прочитати файл")); };
-        r.readAsDataURL(file);
-      });
-      var idToken = await currentUser.getIdToken();
-      var resp = await fetch(UPLOAD_URL, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"},
-        body: JSON.stringify({idToken: idToken, subject: "ism", pr: work.id, fileName: file.name, data: data})});
-      var out = await resp.json();
-      if (!out.ok) throw new Error(out.error || "помилка сервера");
-      await setDoc(doc(db, "submissions", currentUser.uid + "_" + work.id),
-        {uid: currentUser.uid, pr: work.id, fileName: file.name, submittedAt: serverTimestamp(), status: "pending"});
-    } catch (e) {
-      console.error(e); msg.textContent = "Не вдалося здати: " + (e.message || "помилка");
-      btn.disabled = false; return;
-    }
-    btn.disabled = false;
-  }
-
-  function renderSubmissions() {
-    WORKS.forEach(function (w) {
-      var el = submitEls[w.id], s = submissions[w.id];
-      if (!el || el.btn.disabled) return;
-      if (!s) { el.msg.textContent = ""; el.btn.textContent = "Здати звіт (.docx)"; return; }
-      el.btn.textContent = "Здати повторно";
-      var when = (s.submittedAt && s.submittedAt.toDate) ? s.submittedAt.toDate().toLocaleString("uk-UA") : "";
-      el.msg.textContent = s.status === "graded" ? "Перевірено" + (when ? " (здано " + when + ")" : "")
-        : s.status === "review" ? "Роботу перевіряє викладач" + (when ? " (здано " + when + ")" : "")
-        : s.status === "error" ? "Помилка перевірки: " + (s.msg || "здайте ще раз")
-        : "Здано" + (when ? " " + when : "") + " — очікує перевірки";
-    });
-  }
-
-  function effectiveGrade(id) {
-    var t = teacherGrades[id];
-    if (t && typeof t.score === "number") return t.score;
-    return state.works[id].grade;
-  }
-
-  function renderTeacherGrades() {
-    WORKS.forEach(function (w) {
-      var inp = gradeInputEls[w.id], t = teacherGrades[w.id];
-      if (t && typeof t.score === "number") {
-        inp.value = t.score;
-        inp.disabled = true;
-        inp.classList.add("has-grade", "teacher");
-        inp.title = "Оцінка викладача" + (t.date ? " (" + t.date + ")" : "");
-      } else {
-        inp.disabled = false;
-        inp.classList.remove("teacher");
-        inp.removeAttribute("title");
-        var own = state.works[w.id].grade;
-        inp.value = (own !== null) ? own : "";
-        inp.classList.toggle("has-grade", own !== null);
-      }
-    });
-  }
-
   function updateAll() {
     var total = WORKS.length, todo = 0, progress = 0, done = 0, gradeSum = 0, gradeCount = 0;
-    var byTheme = {1: {done: 0, total: 0}, 2: {done: 0, total: 0}, 3: {done: 0, total: 0}};
+    var byTheme = {}; [1, 2, 3, 4, 5, 6].forEach(function (t) { byTheme[t] = {done: 0, total: 0}; });
     WORKS.forEach(function (w) {
       var st = state.works[w.id];
       byTheme[w.theme].total++;
       if (st.status === "todo") todo++;
       else if (st.status === "progress") progress++;
       else { done++; byTheme[w.theme].done++; }
-      var g = effectiveGrade(w.id);
-      if (g !== null) { gradeSum += g; gradeCount++; }
+      if (st.grade !== null) { gradeSum += st.grade; gradeCount++; }
     });
     document.getElementById("countTodo").textContent = todo;
     document.getElementById("countProgress").textContent = progress;
@@ -720,7 +669,7 @@
     document.getElementById("avgGrade").textContent = gradeCount ? (gradeSum / gradeCount).toFixed(1) : "—";
     var pct = total ? done / total : 0;
     ringFg.setAttribute("stroke-dashoffset", (RING_C * (1 - pct)).toFixed(1));
-    [1, 2, 3].forEach(function (themeId) {
+    [1, 2, 3, 4, 5, 6].forEach(function (themeId) {
       var t = byTheme[themeId];
       var tp = t.total ? (t.done / t.total) * 100 : 0;
       themeFractionEls[themeId].textContent = t.done + "/" + t.total;
@@ -750,7 +699,6 @@
       gradeInputEls[w.id].classList.toggle("has-grade", st.grade !== null);
       rowEls[w.id].querySelector(".cell-note input").value = st.note || "";
     });
-    renderTeacherGrades();
     updateAll();
     applyFilter();
     updateDriveLines();
@@ -817,19 +765,6 @@
       document.getElementById("layout").hidden = false;
       document.getElementById("cabinetBar").hidden = false;
 
-      if (unsubscribeSubs) unsubscribeSubs();
-      unsubscribeSubs = onSnapshot(query(collection(db, "submissions"), where("uid", "==", user.uid)), function (qs) {
-        submissions = {};
-        qs.forEach(function (d) { var x = d.data(); submissions[x.pr] = x; });
-        renderSubmissions();
-      }, function () {});
-      if (unsubscribeTeacher) unsubscribeTeacher();
-      unsubscribeTeacher = onSnapshot(doc(db, "teacher_grades", user.uid), function (tsnap) {
-        teacherGrades = (tsnap.exists() && tsnap.data().works) || {};
-        renderTeacherGrades();
-        updateAll();
-      }, function () { /* немає доступу або немає документа — працюємо без оцінок викладача */ });
-
       if (unsubscribeSnapshot) unsubscribeSnapshot();
       unsubscribeSnapshot = onSnapshot(docRef, {includeMetadataChanges: true}, function (snap) {
         if (snap.metadata.hasPendingWrites) return;
@@ -850,10 +785,6 @@
     currentUser = null;
     docRef = null;
     if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
-    if (unsubscribeTeacher) { unsubscribeTeacher(); unsubscribeTeacher = null; }
-    if (unsubscribeSubs) { unsubscribeSubs(); unsubscribeSubs = null; }
-    submissions = {};
-    teacherGrades = {};
     document.getElementById("layout").hidden = true;
     document.getElementById("cabinetBar").hidden = true;
     document.getElementById("authGate").hidden = false;
