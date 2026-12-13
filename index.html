@@ -723,7 +723,7 @@
   var releaseNote = document.createElement("div");
   releaseNote.className = "release-note";
   releaseNote.hidden = true;
-  content.parentNode.insertBefore(releaseNote, content);
+  content.insertBefore(releaseNote, content.firstChild);
 
   function updateReleaseNote() {
     var next = null;
