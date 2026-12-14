@@ -51,6 +51,7 @@
   table.jm th, table.jm td { padding: 5px 6px; white-space: nowrap; }
   table.jm td.c, table.jm th.c { text-align: center; min-width: 34px; padding: 5px 2px; font-variant-numeric: tabular-nums; }
   table.jm td.nm { white-space: normal; min-width: 190px; }
+  table.jm td select { font-size: 13px; padding: 2px 4px; max-width: 110px; }
   table.jm th:first-child, table.jm td:first-child { position: sticky; left: 0; background: var(--raised); z-index: 1; }
   table.jm th:first-child { background: var(--paper); z-index: 3; }
   td.hi { background: var(--green-bg); color: var(--green); font-weight: 600; }
@@ -138,6 +139,13 @@
           <button id="jLoad" class="primary" type="button">Оновити</button>
           <button id="jCsv" type="button">Експорт CSV</button>
           <span id="jStamp" class="small"></span>
+        </div>
+      </div>
+      <div id="jBulk" class="panel" hidden>
+        <div class="row">
+          <span>Ці студенти не мають розпізнаної групи.</span>
+          <label>Призначити всім показаним<select id="jBulkGroup"></select></label>
+          <button id="jBulkGo" class="primary" type="button">Призначити</button>
         </div>
       </div>
       <div id="jCards" class="cards"></div>
@@ -505,33 +513,63 @@
     return GROUPS.find((g) => g.replace("-", "") === s) || "";
   }
 
+  function fillGroups() {
+    const groups = GROUPS.slice();
+    if (jst.people && Object.values(jst.people).some((p) => !p.gn)) groups.push("__other");
+    const sel = $("jGroup"), prev = sel.value;
+    sel.innerHTML = ""; sel.appendChild(mk("option", "", "Усі групи")).value = "";
+    groups.forEach((g) => { const o = mk("option", "", g === "__other" ? "Інші (без групи)" : g); o.value = g; sel.appendChild(o); });
+    sel.value = groups.indexOf(prev) > -1 ? prev : "";
+  }
+
+  async function setGroup(uid, g) {
+    const p = jst.people[uid];
+    if (g) {
+      await setDoc(doc(db, "group_overrides", uid), { group: g, by: (auth.currentUser && auth.currentUser.email) || "", updatedAt: serverTimestamp() });
+      jst.ov[uid] = g;
+    } else {
+      await deleteDoc(doc(db, "group_overrides", uid)); delete jst.ov[uid];
+    }
+    p.gn = jst.ov[uid] || normGroup(p.raw); p.group = p.gn || p.raw;
+  }
+
+  async function bulkAssign() {
+    const g = $("jBulkGroup").value, list = visiblePeople();
+    if (!g || !list.length) return;
+    const names = list.slice(0, 15).map((p) => p.name).join("\n") + (list.length > 15 ? "\n…" : "");
+    if (!confirm("Призначити групу " + g + " для " + list.length + " студентів?\n\n" + names)) return;
+    $("jBulkGo").disabled = true; let n = 0;
+    try { for (const p of list) { await setGroup(p.uid, g); n++; } sayJ("Групу " + g + " призначено " + n + " студентам.", true); }
+    catch (e) { sayJ("Призначено " + n + " з " + list.length + ". Помилка: " + errText(e), false); }
+    $("jBulkGo").disabled = false; fillGroups(); renderJournal();
+  }
+
   async function loadJournal() {
     if (jst.busy) return;
     const S = jSubj();
     jst.busy = true; $("jLoad").disabled = true; sayJ("Завантажую дані…", true);
     try {
-      const [st, tg, sb, jr] = await Promise.all([
+      const [st, tg, sb, jr, go] = await Promise.all([
         getDocs(collection(db, "students")),
         getDocs(collection(db, "teacher_grades")),
         getDocs(query(collection(db, S.subs), where("status", "in", ["pending", "review", "error"]))),
-        getDocs(query(collection(db, S.jr), where("hold", "==", true)))
+        getDocs(query(collection(db, S.jr), where("hold", "==", true))),
+        getDocs(collection(db, "group_overrides")).catch(() => null)
       ]);
       const people = {};
-      const P = (uid) => people[uid] || (people[uid] = { uid, name: uid, group: "", self: {}, score: {}, subs: {}, hold: {} });
+      const P = (uid) => people[uid] || (people[uid] = { uid, name: uid, group: "", raw: "", gn: "", self: {}, score: {}, subs: {}, hold: {} });
       st.forEach((d) => {
         const x = d.data() || {}, p = P(d.id), m = x.meta || {};
-        p.name = String(m.name || "").trim() || d.id; p.group = String(m.group || "").trim(); p.gn = normGroup(p.group); p.group = p.gn || p.group; p.self = x[S.wf] || {};
+        p.name = String(m.name || "").trim() || d.id; p.raw = String(m.group || "").trim(); p.self = x[S.wf] || {};
       });
       tg.forEach((d) => { const w = (d.data() || {})[S.wf]; if (w) P(d.id).score = w; });
       sb.forEach((d) => { const x = d.data() || {}; if (x.uid) P(x.uid).subs[x.pr] = x; });
       jr.forEach((d) => { const x = d.data() || {}; if (x.uid) P(x.uid).hold[x.pr] = x; });
+      jst.ov = {};                                    // групи, призначені викладачем (мають пріоритет над записаним студентом)
+      if (go) go.forEach((d) => { const g = (d.data() || {}).group; if (GROUPS.indexOf(g) > -1) jst.ov[d.id] = g; });
+      Object.values(people).forEach((p) => { p.gn = jst.ov[p.uid] || normGroup(p.raw); p.group = p.gn || p.raw; });
       jst.key = S.key; jst.people = people; jst.loadedAt = new Date();
-      const groups = GROUPS.slice();
-      if (Object.values(people).some((p) => !p.gn)) groups.push("__other");
-      const sel = $("jGroup"), prev = sel.value;
-      sel.innerHTML = ""; sel.appendChild(mk("option", "", "Усі групи")).value = "";
-      groups.forEach((g) => { const o = mk("option", "", g === "__other" ? "Інші (без групи)" : g); o.value = g; sel.appendChild(o); });
-      sel.value = groups.indexOf(prev) > -1 ? prev : "";
+      fillGroups();
       $("jStamp").textContent = "оновлено " + jst.loadedAt.toLocaleTimeString("uk-UA");
       sayJ("", true);
     } catch (e) {
@@ -607,7 +645,18 @@
     const tb = mk("tbody");
     people.forEach((p) => {
       const tr = mk("tr"), nm = mk("td", "nm", p.name); tr.appendChild(nm);
-      tr.appendChild(mk("td", "", p.group));
+      const gtd = mk("td"), gs = mk("select");
+      const o0 = mk("option", "", p.raw && !normGroup(p.raw) && !jst.ov[p.uid] ? "«" + p.raw + "»" : "—"); o0.value = ""; gs.appendChild(o0);
+      GROUPS.forEach((g) => { const o = mk("option", "", g); o.value = g; gs.appendChild(o); });
+      gs.value = p.gn || "";
+      gs.title = jst.ov[p.uid] ? "Призначено викладачем" : p.raw ? "Студент вписав: " + p.raw : "Група не вказана";
+      gs.addEventListener("change", async () => {
+        gs.disabled = true;
+        try { await setGroup(p.uid, gs.value); sayJ("", true); }
+        catch (e) { sayJ("Не вдалося зберегти групу: " + errText(e), false); }
+        fillGroups(); renderJournal();
+      });
+      gtd.appendChild(gs); tr.appendChild(gtd);
       S.works.forEach((w) => { const c = cellInfo(p, w.id), td = mk("td", "c " + c.cls, c.text); if (c.title) td.title = c.title; tr.appendChild(td); });
       const s = pstats(p, S);
       tr.appendChild(mk("td", "c", String(s.graded))); tr.appendChild(mk("td", "c", fmtAvg(s.avg)));
@@ -668,8 +717,9 @@
   function renderJournal() {
     const body = $("jBody"); body.innerHTML = "";
     ["jvMatrix", "jvWorks", "jvAttn"].forEach((id) => $(id).classList.toggle("on", id === { matrix: "jvMatrix", works: "jvWorks", attn: "jvAttn" }[jst.view]));
-    if (!jst.people) { $("jCards").innerHTML = ""; return; }
+    if (!jst.people) { $("jCards").innerHTML = ""; $("jBulk").hidden = true; return; }
     const S = JSUBJECTS.find((s) => s.key === jst.key) || jSubj(), people = visiblePeople();
+    $("jBulk").hidden = !($("jGroup").value === "__other" && people.length);
     renderCards(S, people);
     body.appendChild(jst.view === "works" ? renderByWork(S, people) : jst.view === "attn" ? renderAttention(S, people) : renderMatrix(S, people));
   }
@@ -694,6 +744,8 @@
   $("jGroup").addEventListener("change", renderJournal);
   $("jAll").addEventListener("change", renderJournal);
   $("jCsv").addEventListener("click", exportCsv);
+  GROUPS.forEach((g) => { const o = mk("option", "", g); o.value = g; $("jBulkGroup").appendChild(o); });
+  $("jBulkGo").addEventListener("click", bulkAssign);
   [["jvMatrix", "matrix"], ["jvWorks", "works"], ["jvAttn", "attn"]].forEach(([id, v]) => $(id).addEventListener("click", () => { jst.view = v; renderJournal(); }));
 
   function showTab(which) {
