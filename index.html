@@ -289,7 +289,7 @@
     getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
   import {
-    getFirestore, doc, getDoc, setDoc, onSnapshot, serverTimestamp
+    getFirestore, doc, getDoc, setDoc, onSnapshot, serverTimestamp, collection
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
   /* ======================================================================
@@ -472,6 +472,7 @@
   var themeBarsEl = document.getElementById("themeBars");
   var themeFractionEls = {}, themeRuleFillEls = {}, themeBarFillEls = {};
   var rowEls = {}, gradeInputEls = {}, statusButtonEls = {}, driveLineEls = {};
+  var instrLinkEls = {}, instrMeta = {};
   var themeSectionEls = {}, themeBarRowEls = {};
 
   [1, 2, 3, 4, 5, 6].forEach(function (themeId) {
@@ -544,6 +545,23 @@
     instrLink.target = "_blank";
     instrLink.rel = "noopener noreferrer";
     instrLink.textContent = "інструкція ↗";
+    instrLinkEls[work.id] = instrLink;
+    instrLink.addEventListener("click", function (e) {
+      var m = instrMeta[work.id];
+      if (!m || m.hidden || !m.chunks) return;        // немає завантаженої версії — звичайне посилання на pr/pr-NN.pdf
+      e.preventDefault();
+      var w = window.open("about:blank", "_blank");
+      var reads = [];
+      for (var i = 0; i < m.chunks; i++) reads.push(getDoc(doc(db, "instruction_files", "ism_" + work.id + "_" + m.v + "_" + i)));
+      Promise.all(reads).then(function (snaps) {
+        var parts = snaps.map(function (sn) { return sn.data().bytes.toUint8Array(); });
+        var url = URL.createObjectURL(new Blob(parts, {type: "application/pdf"}));
+        if (w) w.location.href = url; else window.location.href = url;
+      }).catch(function () {
+        if (w) w.close();
+        alert("Не вдалося відкрити інструкцію. Спробуйте пізніше.");
+      });
+    });
     title.appendChild(instrLink);
     row.appendChild(title);
 
@@ -763,6 +781,24 @@
   setInterval(function () { if (localDay(new Date()) !== lastReleaseDay) applyRelease(); }, 60000);
   applyRelease();
 
+  /* ---------- інструкції, завантажені з адмінки (Firestore) ---------- */
+
+  var unsubscribeInstr = null;
+  function applyInstructions() {
+    WORKS.forEach(function (w) {
+      var m = instrMeta[w.id];
+      instrLinkEls[w.id].style.display = (m && m.hidden) ? "none" : "";
+    });
+  }
+  function watchInstructions() {
+    if (unsubscribeInstr) unsubscribeInstr();
+    unsubscribeInstr = onSnapshot(collection(db, "instructions_ism"), function (snap) {
+      instrMeta = {};
+      snap.forEach(function (d) { instrMeta[d.id] = d.data(); });
+      applyInstructions();
+    }, function () { /* немає доступу — діють посилання на pr/pr-NN.pdf */ });
+  }
+
   /* ---------- meta fields ---------- */
 
   var nameInput = document.getElementById("studentName");
@@ -834,6 +870,7 @@
     currentUser = user;
     docRef = doc(db, "students", user.uid);
     watchRelease();
+    watchInstructions();
 
     getDoc(docRef).then(function (snap) {
       if (snap.exists()) {
@@ -871,6 +908,7 @@
     docRef = null;
     if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
     if (unsubscribeRelease) { unsubscribeRelease(); unsubscribeRelease = null; }
+    if (unsubscribeInstr) { unsubscribeInstr(); unsubscribeInstr = null; }
     document.getElementById("layout").hidden = true;
     document.getElementById("cabinetBar").hidden = true;
     document.getElementById("authGate").hidden = false;

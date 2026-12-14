@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="uk">
 <head>
 <meta charset="utf-8">
@@ -35,6 +35,12 @@
   .bar { position: sticky; bottom: 0; background: var(--paper); border-top: 1px solid var(--rule); padding: 10px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .changed td { background: rgba(147,113,42,.10); }
   #gate { text-align: center; padding: 60px 0; }
+  .tabs { display: flex; gap: 6px; margin: 0 0 16px; }
+  .tab { padding: 8px 16px; }
+  .tab.on { background: var(--gold); color: #fff; border-color: var(--gold); font-weight: 600; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .actions button { font-size: 13px; padding: 4px 9px; }
+  .small { font-size: 12.5px; color: var(--ink-soft); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -51,6 +57,12 @@
     <h1>Відкриття робіт для студентів</h1>
     <p class="sub"><span id="who"></span> · <button id="signOut" type="button">Вийти</button></p>
 
+    <div class="tabs">
+      <button id="tabRel" class="tab on" type="button">Розклад відкриття</button>
+      <button id="tabIns" class="tab" type="button">Інструкції</button>
+    </div>
+
+    <div id="paneRel">
     <div class="panel">
       <div class="row">
         <label>Перша закрита ПР<input id="firstPr" type="number" min="1" max="74" style="width:90px"></label>
@@ -75,6 +87,23 @@
       <button id="autoAll" type="button">Усі за розкладом</button>
       <span id="msg" class="msg"></span>
     </div>
+    </div>
+
+    <div id="paneIns" hidden>
+      <div class="panel">
+        <div class="row">
+          <label>Пошук (номер або назва)<input id="insFilter" type="search" style="width:280px"></label>
+        </div>
+        <p class="sub" style="margin:10px 0 0">PDF до 8 МБ. Завантажений файл замінює версію з теки <code>pr/</code>. «Видалити» ховає інструкцію від студентів. «Як у репозиторії» скасовує зміни для цієї ПР.</p>
+      </div>
+      <div class="panel" style="padding:0">
+        <table>
+          <thead><tr><th>№</th><th>Тема</th><th>Стан</th><th>Дії</th></tr></thead>
+          <tbody id="insRows"></tbody>
+        </table>
+      </div>
+      <p id="imsg" class="msg"></p>
+    </div>
   </div>
 </main>
 
@@ -82,7 +111,7 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-  import { getFirestore, doc, getDoc, setDoc, serverTimestamp }
+  import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, serverTimestamp, Bytes }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
   const firebaseConfig = {
@@ -97,7 +126,8 @@
   const TEACHER_EMAILS = ["ruslanchyk@vvpc.com.ua"];
   const RELEASE_DOC = "release_ism";
   const DEFAULTS = { firstPr: 35, startDate: "2027-01-18", perWeek: 2 };
-  const WORKS = [{"id": 35, "title": "Моделі OSI та TCP/IP. Протоколи мережі Інтернет"}, {"id": 36, "title": "Налаштування маршрутизатора: підключення до Інтернету, Wi-Fi, безпека бездротової мережі"}, {"id": 37, "title": "Спільне використання ресурсів локальної мережі: права доступу, групи користувачів, мережні диски"}, {"id": 38, "title": "Організаційна структура INTERNET. Сервіси INTERNET. Провайдери"}, {"id": 39, "title": "Структура вебсайтів, різновиди вебсайтів. Етапи створення вебсайтів"}, {"id": 40, "title": "Поняття про засоби автоматизованого розроблення вебсайтів"}, {"id": 41, "title": "Редактор вебсайтів з графічним інтерфейсом: створення структури сайту та сторінок"}, {"id": 42, "title": "Редактор вебсайтів: тема оформлення, меню, мультимедійні елементи та форми"}, {"id": 43, "title": "Поняття про систему керування вмістом сайту (CMS)"}, {"id": 44, "title": "Поняття хостингу та розміщення сайту в мережі Інтернет"}, {"id": 45, "title": "Захист інформації в мережі"}, {"id": 46, "title": "Interland. Безпека дітей: захист особистих даних і паролів, розпізнавання фішингу"}, {"id": 47, "title": "Interland. Безпека дітей: кібербулінг, етична поведінка та конфіденційність у соціальних мережах"}, {"id": 48, "title": "Брандмауер, VPN, надійні паролі та двофакторна автентифікація"}, {"id": 49, "title": "Налаштування параметрів браузерів"}, {"id": 50, "title": "Пошукові системи: ефективний пошук, оператори, оцінювання достовірності джерел"}, {"id": 51, "title": "Хмарне сховище Google Drive: створення, організація файлів і налаштування доступу"}, {"id": 52, "title": "Google Drive: спільна робота з документами, коментарі та історія версій"}, {"id": 53, "title": "Створення й ведення власного Google-сайту"}, {"id": 54, "title": "Налаштування власного сайту. Наповнення контентом"}, {"id": 55, "title": "Створення Google-презентацій та опублікування їх на сайті"}, {"id": 56, "title": "Створення презентацій на сервісі Canva та опублікування їх на сайті"}, {"id": 57, "title": "Створення Prezi-презентацій та опублікування їх на сайті"}, {"id": 58, "title": "Програмне забезпечення для онлайн-презентацій Powtoon"}, {"id": 59, "title": "Створення інтерактивної публікації в Canva (резюме)"}, {"id": 60, "title": "Робота з відеосервісом YouTube та сервісом Canva для опублікування відео на сайті"}, {"id": 61, "title": "Онлайн-інструменти для візуалізації матеріалу. Інфографіка"}, {"id": 62, "title": "Створення інтерактивної публікації в Canva (Інфографіка)"}, {"id": 63, "title": "Створення форм засобами Google Forms"}, {"id": 64, "title": "Опрацювання результатів анкетування та тестування у Google Forms"}, {"id": 65, "title": "Створення опитування (анкети) на онлайн-сервісі survio.com. Опрацювання результатів анкетування"}, {"id": 66, "title": "Створення інтерактивних flash-ігор на сервісі Wordwall"}, {"id": 67, "title": "Онлайн-інструменти для візуалізації матеріалу: створення стрічки часу"}, {"id": 68, "title": "Створення віртуальних інтерактивних дошок Padlet для спільної роботи"}, {"id": 69, "title": "Робота з онлайн-генераторами ребусів, логотипів, написів, хмарою слів"}, {"id": 70, "title": "Використання онлайн-сервісу LearningApps.org"}, {"id": 71, "title": "Використання ресурсу Code.org"}, {"id": 72, "title": "Google Classroom: створення класу, запрошення учасників і публікація матеріалів"}, {"id": 73, "title": "Google Classroom: завдання, оцінювання та відгуки"}, {"id": 74, "title": "Електронні журнали на сервісі «Нові знання»"}];
+  const WORKS = [{"id": 1, "title": "Мережеве обладнання: мережеві адаптери, комутатори, маршрутизатори, точки доступу"}, {"id": 2, "title": "Середовища передавання даних: кабелі «кручена пара», оптоволокно, Wi-Fi. Обтискання кабелю та його тестування"}, {"id": 3, "title": "BIOS/CMOS Setup"}, {"id": 4, "title": "Підготовка до встановлення ОС Windows 10. Файлові системи. Інсталяція ОС Windows 10"}, {"id": 5, "title": "Підготовка до встановлення операційної системи Windows"}, {"id": 6, "title": "Інсталяція ОС Windows 10 на віртуальну машину"}, {"id": 7, "title": "Налаштування ОС і ПК"}, {"id": 8, "title": "Налагоджування параметрів ОС Windows: система, персоналізація, облікові записи користувачів"}, {"id": 9, "title": "Налагоджування параметрів ОС Windows: мережа й Інтернет, оновлення, конфіденційність і безпека"}, {"id": 10, "title": "Конфігурування операційної системи"}, {"id": 11, "title": "Налаштування параметрів електроживлення комп'ютера, додаткові можливості"}, {"id": 12, "title": "Налаштування профілів користувачів, параметри завантаження, змінні середовища Windows"}, {"id": 13, "title": "Архівування файлів. Принципи стиснення інформації"}, {"id": 14, "title": "Налагоджування апаратних пристроїв і усунення неполадок"}, {"id": 15, "title": "Адміністрування операційної системи Windows"}, {"id": 16, "title": "Встановлення та налаштування мережевого принтера і сканера. Сервер друку"}, {"id": 17, "title": "Диспетчер задач. Перегляд системних подій. Моніторинг продуктивності комп'ютера"}, {"id": 18, "title": "IP-адресація, DHCP, DNS. Мережеві утиліти ping, ipconfig, tracert, nslookup"}, {"id": 19, "title": "Мережні архітектури"}, {"id": 20, "title": "Під'єднання комп'ютерів до локальної мережі"}, {"id": 21, "title": "Налагодження, використання та діагностика локальних комп'ютерних мереж для роботи"}, {"id": 22, "title": "Обмін інформацією у локальній мережі. Створення мережних папок і надання доступу до них"}, {"id": 23, "title": "Адміністрування локальної комп'ютерної мережі"}, {"id": 24, "title": "Контроль, управління і підтримка мережних ресурсів"}, {"id": 25, "title": "Класифікація програмного забезпечення. Інсталяція та деінсталяція ПЗ"}, {"id": 26, "title": "Типи та види організаційної техніки"}, {"id": 27, "title": "Зчитування та запис інформації на CD та DVD диски"}, {"id": 28, "title": "Обслуговування HDD та SSD дисків, флеш-накопичувачів"}, {"id": 29, "title": "Віддалений доступ до комп'ютера. Налаштування RDP та сервісів віддаленої допомоги"}, {"id": 30, "title": "Застосування QR-кодів в освітньому процесі"}, {"id": 31, "title": "Робота з PDF-документами: редагування, об'єднання та розділення, захист паролем"}, {"id": 32, "title": "Електронний підпис і сервіси електронних послуг"}, {"id": 33, "title": "Автоматизація перекладу тексту. Перевірка граматики"}, {"id": 34, "title": "Макетування та друкування ділових документів (бланки, листи, довідки)"}, {"id": 35, "title": "Моделі OSI та TCP/IP. Протоколи мережі Інтернет"}, {"id": 36, "title": "Налаштування маршрутизатора: підключення до Інтернету, Wi-Fi, безпека бездротової мережі"}, {"id": 37, "title": "Спільне використання ресурсів локальної мережі: права доступу, групи користувачів, мережні диски"}, {"id": 38, "title": "Організаційна структура INTERNET. Сервіси INTERNET. Провайдери"}, {"id": 39, "title": "Структура вебсайтів, різновиди вебсайтів. Етапи створення вебсайтів"}, {"id": 40, "title": "Поняття про засоби автоматизованого розроблення вебсайтів"}, {"id": 41, "title": "Редактор вебсайтів з графічним інтерфейсом: створення структури сайту та сторінок"}, {"id": 42, "title": "Редактор вебсайтів: тема оформлення, меню, мультимедійні елементи та форми"}, {"id": 43, "title": "Поняття про систему керування вмістом сайту (CMS)"}, {"id": 44, "title": "Поняття хостингу та розміщення сайту в мережі Інтернет"}, {"id": 45, "title": "Захист інформації в мережі"}, {"id": 46, "title": "Interland. Безпека дітей: захист особистих даних і паролів, розпізнавання фішингу"}, {"id": 47, "title": "Interland. Безпека дітей: кібербулінг, етична поведінка та конфіденційність у соціальних мережах"}, {"id": 48, "title": "Брандмауер, VPN, надійні паролі та двофакторна автентифікація"}, {"id": 49, "title": "Налаштування параметрів браузерів"}, {"id": 50, "title": "Пошукові системи: ефективний пошук, оператори, оцінювання достовірності джерел"}, {"id": 51, "title": "Хмарне сховище Google Drive: створення, організація файлів і налаштування доступу"}, {"id": 52, "title": "Google Drive: спільна робота з документами, коментарі та історія версій"}, {"id": 53, "title": "Створення й ведення власного Google-сайту"}, {"id": 54, "title": "Налаштування власного сайту. Наповнення контентом"}, {"id": 55, "title": "Створення Google-презентацій та опублікування їх на сайті"}, {"id": 56, "title": "Створення презентацій на сервісі Canva та опублікування їх на сайті"}, {"id": 57, "title": "Створення Prezi-презентацій та опублікування їх на сайті"}, {"id": 58, "title": "Програмне забезпечення для онлайн-презентацій Powtoon"}, {"id": 59, "title": "Створення інтерактивної публікації в Canva (резюме)"}, {"id": 60, "title": "Робота з відеосервісом YouTube та сервісом Canva для опублікування відео на сайті"}, {"id": 61, "title": "Онлайн-інструменти для візуалізації матеріалу. Інфографіка"}, {"id": 62, "title": "Створення інтерактивної публікації в Canva (Інфографіка)"}, {"id": 63, "title": "Створення форм засобами Google Forms"}, {"id": 64, "title": "Опрацювання результатів анкетування та тестування у Google Forms"}, {"id": 65, "title": "Створення опитування (анкети) на онлайн-сервісі survio.com. Опрацювання результатів анкетування"}, {"id": 66, "title": "Створення інтерактивних flash-ігор на сервісі Wordwall"}, {"id": 67, "title": "Онлайн-інструменти для візуалізації матеріалу: створення стрічки часу"}, {"id": 68, "title": "Створення віртуальних інтерактивних дошок Padlet для спільної роботи"}, {"id": 69, "title": "Робота з онлайн-генераторами ребусів, логотипів, написів, хмарою слів"}, {"id": 70, "title": "Використання онлайн-сервісу LearningApps.org"}, {"id": 71, "title": "Використання ресурсу Code.org"}, {"id": 72, "title": "Google Classroom: створення класу, запрошення учасників і публікація матеріалів"}, {"id": 73, "title": "Google Classroom: завдання, оцінювання та відгуки"}, {"id": 74, "title": "Електронні журнали на сервісі «Нові знання»"}];
+  const RELEASE_WORKS = WORKS.filter((w) => w.id >= 35);
 
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app);
@@ -137,7 +167,7 @@
   function render() {
     const tbody = $("rows");
     tbody.innerHTML = "";
-    WORKS.forEach((w) => {
+    RELEASE_WORKS.forEach((w) => {
       const tr = document.createElement("tr");
       tr.dataset.id = w.id;
       const [cls, txt] = stateOf(w.id);
@@ -179,9 +209,9 @@
   async function save() {
     const c = cfg();
     const cleanDates = {};
-    WORKS.forEach((w) => { if (dates[w.id] && dates[w.id] !== scheduled(w.id)) cleanDates[w.id] = dates[w.id]; });
+    RELEASE_WORKS.forEach((w) => { if (dates[w.id] && dates[w.id] !== scheduled(w.id)) cleanDates[w.id] = dates[w.id]; });
     const cleanForce = {};
-    WORKS.forEach((w) => { if (force[w.id]) cleanForce[w.id] = force[w.id]; });
+    RELEASE_WORKS.forEach((w) => { if (force[w.id]) cleanForce[w.id] = force[w.id]; });
     $("save").disabled = true;
     try {
       await setDoc(doc(db, "config", RELEASE_DOC), Object.assign({}, c, { dates: cleanDates, force: cleanForce, updatedAt: serverTimestamp() }));
@@ -194,11 +224,170 @@
     } finally { $("save").disabled = false; }
   }
 
+  /* ---------- інструкції (PDF у Firestore, шматками) ---------- */
+  const INS_COLL = "instructions_ism";       // метадані: {fileName, size, v, chunks, hidden}
+  const FILES_COLL = "instruction_files";    // шматки PDF: ism_<ПР>_<v>_<i> -> {bytes}
+  const MAX_MB = 8;
+  const CHUNK = 700000;                      // < 1 МБ ліміту документа Firestore
+  const repoPath = (id) => "pr/pr-" + pad2(id) + ".pdf";
+  const chunkId = (id, v, i) => "ism_" + id + "_" + v + "_" + i;
+  let ins = {};      // id -> {fileName, size, v, chunks, hidden}
+  let busy = false;
+
+  const errText = (e) => (e && e.code ? e.code + ": " : "") + (e && e.message ? e.message : e);
+  function sayIns(text, ok) { const m = $("imsg"); m.textContent = text; m.className = "msg " + (ok ? "ok" : "err"); }
+  const fmtSize = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1) + " МБ" : Math.max(1, Math.round(b / 1024)) + " КБ");
+  const fmtWhen = (v) => (v ? new Date(v).toLocaleString("uk-UA") : "");
+
+  async function loadIns() {
+    const snap = await getDocs(collection(db, INS_COLL));
+    ins = {};
+    snap.forEach((d) => { ins[d.id] = d.data(); });
+    renderIns();
+  }
+
+  async function act(label, fn) {
+    if (busy) return;
+    busy = true; sayIns(label + "…", true); renderIns();
+    try { await fn(); } catch (e) { sayIns("Помилка: " + errText(e), false); }
+    busy = false; renderIns();
+  }
+
+  async function deleteChunks(id, m) {
+    if (!m || !m.chunks) return;
+    for (let i = 0; i < m.chunks; i++) await deleteDoc(doc(db, FILES_COLL, chunkId(id, m.v, i)));
+  }
+
+  function pickFile(id) {
+    const inp = document.createElement("input");
+    inp.type = "file"; inp.accept = "application/pdf,.pdf";
+    inp.addEventListener("change", () => { if (inp.files && inp.files[0]) uploadIns(id, inp.files[0]); });
+    inp.click();
+  }
+
+  function uploadIns(id, file) {
+    if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return sayIns("Потрібен файл у форматі PDF.", false);
+    if (file.size > MAX_MB * 1024 * 1024) return sayIns("Файл завеликий (максимум " + MAX_MB + " МБ).", false);
+    return act("Завантажую ПР " + id, async () => {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const n = Math.max(1, Math.ceil(buf.length / CHUNK));
+      const v = Date.now();
+      let written = 0;
+      try {
+        for (; written < n; written++) {
+          await setDoc(doc(db, FILES_COLL, chunkId(id, v, written)),
+            { pr: id, v, i: written, bytes: Bytes.fromUint8Array(buf.subarray(written * CHUNK, (written + 1) * CHUNK)) });
+        }
+      } catch (e) {                                   // прибираємо вже записані шматки цієї спроби
+        try { await deleteChunks(id, { chunks: written, v }); } catch (_) {}
+        throw e;
+      }
+      const old = ins[id];
+      const meta = { fileName: file.name, size: file.size, v, chunks: n, hidden: false };
+      await setDoc(doc(db, INS_COLL, String(id)), Object.assign({}, meta, { updatedAt: serverTimestamp() }));
+      ins[id] = meta;
+      try { await deleteChunks(id, old); } catch (_) {}   // стару версію прибираємо вже після перемикання
+      sayIns("ПР " + id + ": інструкцію збережено (" + n + " шм.), студенти бачать її одразу.", true);
+    });
+  }
+
+  function hideIns(id) {
+    const m = ins[id];
+    const q = "Сховати інструкцію ПР " + id + " від студентів" + (m && m.chunks ? " і видалити завантажений файл" : "") + "?";
+    if (!confirm(q)) return;
+    return act("Видаляю ПР " + id, async () => {
+      const meta = { hidden: true, v: Date.now() };
+      await setDoc(doc(db, INS_COLL, String(id)), Object.assign({}, meta, { updatedAt: serverTimestamp() }));
+      ins[id] = meta;
+      await deleteChunks(id, m);
+      sayIns("ПР " + id + ": інструкцію приховано від студентів.", true);
+    });
+  }
+
+  function resetIns(id) {
+    const m = ins[id];
+    if (!confirm("Скасувати зміни для ПР " + id + " і повернути версію з репозиторію" + (m && m.chunks ? " (завантажений файл буде видалено)" : "") + "?")) return;
+    return act("Скидаю ПР " + id, async () => {
+      await deleteDoc(doc(db, INS_COLL, String(id)));
+      delete ins[id];
+      await deleteChunks(id, m);
+      sayIns("ПР " + id + ": повернено версію з репозиторію.", true);
+    });
+  }
+
+  async function previewIns(id) {
+    const m = ins[id];
+    if (m && m.hidden) return;
+    if (!(m && m.chunks)) { window.open(repoPath(id), "_blank"); return; }
+    const w = window.open("about:blank", "_blank");
+    try {
+      const parts = [];
+      for (let i = 0; i < m.chunks; i++) {
+        const sn = await getDoc(doc(db, FILES_COLL, chunkId(id, m.v, i)));
+        parts.push(sn.data().bytes.toUint8Array());
+      }
+      const url = URL.createObjectURL(new Blob(parts, { type: "application/pdf" }));
+      w.location.href = url;
+    } catch (e) {
+      if (w) w.close();
+      sayIns("Не вдалося відкрити файл: " + errText(e), false);
+    }
+  }
+
+  function renderIns() {
+    const q = ($("insFilter").value || "").trim().toLowerCase();
+    const tbody = $("insRows");
+    tbody.innerHTML = "";
+    WORKS.forEach((w) => {
+      if (q && !(String(w.id) === q || ("пр " + w.id).indexOf(q) > -1 || w.title.toLowerCase().indexOf(q) > -1)) return;
+      const m = ins[w.id];
+      const tr = document.createElement("tr");
+      const tdN = document.createElement("td"); tdN.className = "n"; tdN.textContent = "ПР " + w.id;
+      const tdT = document.createElement("td"); tdT.className = "t"; tdT.textContent = w.title;
+      const tdS = document.createElement("td");
+      const badge = document.createElement("span");
+      if (!m) { badge.className = "badge b-hide"; badge.textContent = "як у репозиторії"; }
+      else if (m.hidden) { badge.className = "badge b-wait"; badge.textContent = "приховано"; }
+      else { badge.className = "badge b-open"; badge.textContent = "завантажено"; }
+      tdS.appendChild(badge);
+      if (m && !m.hidden && m.fileName) {
+        const d = document.createElement("div"); d.className = "small";
+        d.textContent = m.fileName + " · " + fmtSize(m.size || 0) + " · " + fmtWhen(m.v);
+        tdS.appendChild(d);
+      }
+      const tdA = document.createElement("td");
+      const box = document.createElement("div"); box.className = "actions";
+      const add = (label, fn, disabled) => {
+        const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+        b.disabled = busy || !!disabled; b.addEventListener("click", fn); box.appendChild(b);
+      };
+      add(m && !m.hidden && m.chunks ? "Замінити" : "Завантажити", () => pickFile(w.id));
+      add("Переглянути", () => previewIns(w.id), m && m.hidden);
+      add("Видалити", () => hideIns(w.id), m && m.hidden);
+      if (m) add("Як у репозиторії", () => resetIns(w.id));
+      tdA.appendChild(box);
+      tr.append(tdN, tdT, tdS, tdA);
+      tbody.appendChild(tr);
+    });
+    if (!tbody.children.length) {
+      const tr = document.createElement("tr"); const td = document.createElement("td");
+      td.colSpan = 4; td.textContent = "Нічого не знайдено."; tr.appendChild(td); tbody.appendChild(tr);
+    }
+  }
+
+  function showTab(which) {
+    $("paneRel").hidden = which !== "rel"; $("paneIns").hidden = which !== "ins";
+    $("tabRel").classList.toggle("on", which === "rel"); $("tabIns").classList.toggle("on", which === "ins");
+  }
+  $("tabRel").addEventListener("click", () => showTab("rel"));
+  $("tabIns").addEventListener("click", () => showTab("ins"));
+  $("insFilter").addEventListener("input", renderIns);
+
   ["firstPr", "startDate", "perWeek"].forEach((id) => $(id).addEventListener("input", render));
   $("recalc").addEventListener("click", () => { dates = {}; render(); });
   $("save").addEventListener("click", save);
-  $("showAll").addEventListener("click", () => { WORKS.forEach((w) => (force[w.id] = "show")); render(); });
-  $("hideAll").addEventListener("click", () => { WORKS.forEach((w) => (force[w.id] = "hide")); render(); });
+  $("showAll").addEventListener("click", () => { RELEASE_WORKS.forEach((w) => (force[w.id] = "show")); render(); });
+  $("hideAll").addEventListener("click", () => { RELEASE_WORKS.forEach((w) => (force[w.id] = "hide")); render(); });
   $("autoAll").addEventListener("click", () => { force = {}; render(); });
   $("signOut").addEventListener("click", () => signOut(auth));
   $("signIn").addEventListener("click", () => {
@@ -217,6 +406,7 @@
     $("who").textContent = email;
     $("gate").hidden = true; $("app").hidden = false;
     try { await load(); } catch (e) { say("Не вдалося прочитати налаштування: " + (e && e.message ? e.message : e), false); }
+    try { await loadIns(); } catch (e) { sayIns("Не вдалося прочитати список інструкцій: " + errText(e), false); }
   });
 </script>
 </body>
