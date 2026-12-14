@@ -10,7 +10,7 @@
   @media (prefers-color-scheme: dark) { :root { --ink:#ece4cf; --ink-soft:#b7ae96; --paper:#172232; --raised:#1e2c40; --rule:#3a4a62; --gold:#d9b95c; --green:#7cc39a; --green-bg:rgba(124,195,154,.14); --amber:#e3b45c; --amber-bg:rgba(227,180,92,.14); --grey:#9aa3b5; --grey-bg:rgba(154,163,181,.12); --danger:#e0897b; } }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 80px; }
+  main { max-width: 1240px; margin: 0 auto; padding: 24px 16px 80px; }
   h1 { font-size: 22px; margin: 0 0 4px; }
   .sub { color: var(--ink-soft); margin: 0 0 20px; }
   .panel { background: var(--raised); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 16px; margin-bottom: 16px; }
@@ -41,6 +41,28 @@
   .actions { display: flex; gap: 6px; flex-wrap: wrap; }
   .actions button { font-size: 13px; padding: 4px 9px; }
   .small { font-size: 12.5px; color: var(--ink-soft); }
+  .cards { display: flex; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; }
+  .card { background: var(--raised); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 16px; min-width: 150px; }
+  .card b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .card span { font-size: 12.5px; color: var(--ink-soft); }
+  .subtabs { display: flex; gap: 6px; margin: 0 0 12px; flex-wrap: wrap; }
+  .subtabs button.on { background: var(--gold); color: #fff; border-color: var(--gold); }
+  .scroll { overflow: auto; max-height: 72vh; }
+  table.jm th, table.jm td { padding: 5px 6px; white-space: nowrap; }
+  table.jm td.c, table.jm th.c { text-align: center; min-width: 34px; padding: 5px 2px; font-variant-numeric: tabular-nums; }
+  table.jm td.nm { white-space: normal; min-width: 190px; }
+  table.jm th:first-child, table.jm td:first-child { position: sticky; left: 0; background: var(--raised); z-index: 1; }
+  table.jm th:first-child { background: var(--paper); z-index: 3; }
+  td.hi { background: var(--green-bg); color: var(--green); font-weight: 600; }
+  td.mid { background: var(--amber-bg); color: var(--amber); font-weight: 600; }
+  td.lo { background: rgba(147,57,44,.16); color: var(--danger); font-weight: 600; }
+  td.st-review { background: var(--amber-bg); }
+  td.st-error { background: rgba(147,57,44,.16); }
+  td.st-pending { background: var(--grey-bg); }
+  td.self { color: var(--grey); opacity: .7; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  label.chk { flex-direction: row; align-items: center; gap: 6px; }
+  .wrapn { white-space: normal !important; min-width: 240px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -54,12 +76,13 @@
   </div>
 
   <div id="app" hidden>
-    <h1>Відкриття робіт для студентів</h1>
+    <h1>Адмінка трекера</h1>
     <p class="sub"><span id="who"></span> · <button id="signOut" type="button">Вийти</button></p>
 
     <div class="tabs">
       <button id="tabRel" class="tab on" type="button">Розклад відкриття</button>
       <button id="tabIns" class="tab" type="button">Інструкції</button>
+      <button id="tabJrn" class="tab" type="button">Журнал</button>
     </div>
 
     <div id="paneRel">
@@ -105,6 +128,27 @@
       </div>
       <p id="imsg" class="msg"></p>
     </div>
+
+    <div id="paneJrn" hidden>
+      <div class="panel">
+        <div class="row">
+          <label>Предмет<select id="jSubj"></select></label>
+          <label>Група<select id="jGroup"><option value="">Усі групи</option></select></label>
+          <label class="chk"><input type="checkbox" id="jAll"> показати всіх (і без активності)</label>
+          <button id="jLoad" class="primary" type="button">Оновити</button>
+          <button id="jCsv" type="button">Експорт CSV</button>
+          <span id="jStamp" class="small"></span>
+        </div>
+      </div>
+      <div id="jCards" class="cards"></div>
+      <div class="subtabs">
+        <button id="jvMatrix" class="on" type="button">Журнал</button>
+        <button id="jvWorks" type="button">По роботах</button>
+        <button id="jvAttn" type="button">Потребують уваги</button>
+      </div>
+      <div class="panel scroll" style="padding:0"><div id="jBody"></div></div>
+      <p id="jmsg" class="msg"></p>
+    </div>
   </div>
 </main>
 
@@ -112,7 +156,7 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-  import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, serverTimestamp, Bytes }
+  import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, where, serverTimestamp, Bytes }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
   const firebaseConfig = {
@@ -124,7 +168,7 @@
     appId: "1:747704370216:web:05cb278c12da29939da11d"
   };
   // Змініть на власну пошту викладача (так само — у правилах Firestore).
-  const TEACHER_EMAILS = ["ruslanchyk@vvpc.com.ua"];
+  const TEACHER_EMAILS = ["ruslanchyk@vvpc.com.ua", "pedagog6@vvpc.com.ua"];
   const RELEASE_DOC = "release_ism";
   const DEFAULTS = { firstPr: 35, startDate: "2027-01-18", perWeek: 2 };
   const WORKS = [{"id": 1, "title": "Мережеве обладнання: мережеві адаптери, комутатори, маршрутизатори, точки доступу"}, {"id": 2, "title": "Середовища передавання даних: кабелі «кручена пара», оптоволокно, Wi-Fi. Обтискання кабелю та його тестування"}, {"id": 3, "title": "BIOS/CMOS Setup"}, {"id": 4, "title": "Підготовка до встановлення ОС Windows 10. Файлові системи. Інсталяція ОС Windows 10"}, {"id": 5, "title": "Підготовка до встановлення операційної системи Windows"}, {"id": 6, "title": "Інсталяція ОС Windows 10 на віртуальну машину"}, {"id": 7, "title": "Налаштування ОС і ПК"}, {"id": 8, "title": "Налагоджування параметрів ОС Windows: система, персоналізація, облікові записи користувачів"}, {"id": 9, "title": "Налагоджування параметрів ОС Windows: мережа й Інтернет, оновлення, конфіденційність і безпека"}, {"id": 10, "title": "Конфігурування операційної системи"}, {"id": 11, "title": "Налаштування параметрів електроживлення комп'ютера, додаткові можливості"}, {"id": 12, "title": "Налаштування профілів користувачів, параметри завантаження, змінні середовища Windows"}, {"id": 13, "title": "Архівування файлів. Принципи стиснення інформації"}, {"id": 14, "title": "Налагоджування апаратних пристроїв і усунення неполадок"}, {"id": 15, "title": "Адміністрування операційної системи Windows"}, {"id": 16, "title": "Встановлення та налаштування мережевого принтера і сканера. Сервер друку"}, {"id": 17, "title": "Диспетчер задач. Перегляд системних подій. Моніторинг продуктивності комп'ютера"}, {"id": 18, "title": "IP-адресація, DHCP, DNS. Мережеві утиліти ping, ipconfig, tracert, nslookup"}, {"id": 19, "title": "Мережні архітектури"}, {"id": 20, "title": "Під'єднання комп'ютерів до локальної мережі"}, {"id": 21, "title": "Налагодження, використання та діагностика локальних комп'ютерних мереж для роботи"}, {"id": 22, "title": "Обмін інформацією у локальній мережі. Створення мережних папок і надання доступу до них"}, {"id": 23, "title": "Адміністрування локальної комп'ютерної мережі"}, {"id": 24, "title": "Контроль, управління і підтримка мережних ресурсів"}, {"id": 25, "title": "Класифікація програмного забезпечення. Інсталяція та деінсталяція ПЗ"}, {"id": 26, "title": "Типи та види організаційної техніки"}, {"id": 27, "title": "Зчитування та запис інформації на CD та DVD диски"}, {"id": 28, "title": "Обслуговування HDD та SSD дисків, флеш-накопичувачів"}, {"id": 29, "title": "Віддалений доступ до комп'ютера. Налаштування RDP та сервісів віддаленої допомоги"}, {"id": 30, "title": "Застосування QR-кодів в освітньому процесі"}, {"id": 31, "title": "Робота з PDF-документами: редагування, об'єднання та розділення, захист паролем"}, {"id": 32, "title": "Електронний підпис і сервіси електронних послуг"}, {"id": 33, "title": "Автоматизація перекладу тексту. Перевірка граматики"}, {"id": 34, "title": "Макетування та друкування ділових документів (бланки, листи, довідки)"}, {"id": 35, "title": "Моделі OSI та TCP/IP. Протоколи мережі Інтернет"}, {"id": 36, "title": "Налаштування маршрутизатора: підключення до Інтернету, Wi-Fi, безпека бездротової мережі"}, {"id": 37, "title": "Спільне використання ресурсів локальної мережі: права доступу, групи користувачів, мережні диски"}, {"id": 38, "title": "Організаційна структура INTERNET. Сервіси INTERNET. Провайдери"}, {"id": 39, "title": "Структура вебсайтів, різновиди вебсайтів. Етапи створення вебсайтів"}, {"id": 40, "title": "Поняття про засоби автоматизованого розроблення вебсайтів"}, {"id": 41, "title": "Редактор вебсайтів з графічним інтерфейсом: створення структури сайту та сторінок"}, {"id": 42, "title": "Редактор вебсайтів: тема оформлення, меню, мультимедійні елементи та форми"}, {"id": 43, "title": "Поняття про систему керування вмістом сайту (CMS)"}, {"id": 44, "title": "Поняття хостингу та розміщення сайту в мережі Інтернет"}, {"id": 45, "title": "Захист інформації в мережі"}, {"id": 46, "title": "Interland. Безпека дітей: захист особистих даних і паролів, розпізнавання фішингу"}, {"id": 47, "title": "Interland. Безпека дітей: кібербулінг, етична поведінка та конфіденційність у соціальних мережах"}, {"id": 48, "title": "Брандмауер, VPN, надійні паролі та двофакторна автентифікація"}, {"id": 49, "title": "Налаштування параметрів браузерів"}, {"id": 50, "title": "Пошукові системи: ефективний пошук, оператори, оцінювання достовірності джерел"}, {"id": 51, "title": "Хмарне сховище Google Drive: створення, організація файлів і налаштування доступу"}, {"id": 52, "title": "Google Drive: спільна робота з документами, коментарі та історія версій"}, {"id": 53, "title": "Створення й ведення власного Google-сайту"}, {"id": 54, "title": "Налаштування власного сайту. Наповнення контентом"}, {"id": 55, "title": "Створення Google-презентацій та опублікування їх на сайті"}, {"id": 56, "title": "Створення презентацій на сервісі Canva та опублікування їх на сайті"}, {"id": 57, "title": "Створення Prezi-презентацій та опублікування їх на сайті"}, {"id": 58, "title": "Програмне забезпечення для онлайн-презентацій Powtoon"}, {"id": 59, "title": "Створення інтерактивної публікації в Canva (резюме)"}, {"id": 60, "title": "Робота з відеосервісом YouTube та сервісом Canva для опублікування відео на сайті"}, {"id": 61, "title": "Онлайн-інструменти для візуалізації матеріалу. Інфографіка"}, {"id": 62, "title": "Створення інтерактивної публікації в Canva (Інфографіка)"}, {"id": 63, "title": "Створення форм засобами Google Forms"}, {"id": 64, "title": "Опрацювання результатів анкетування та тестування у Google Forms"}, {"id": 65, "title": "Створення опитування (анкети) на онлайн-сервісі survio.com. Опрацювання результатів анкетування"}, {"id": 66, "title": "Створення інтерактивних flash-ігор на сервісі Wordwall"}, {"id": 67, "title": "Онлайн-інструменти для візуалізації матеріалу: створення стрічки часу"}, {"id": 68, "title": "Створення віртуальних інтерактивних дошок Padlet для спільної роботи"}, {"id": 69, "title": "Робота з онлайн-генераторами ребусів, логотипів, написів, хмарою слів"}, {"id": 70, "title": "Використання онлайн-сервісу LearningApps.org"}, {"id": 71, "title": "Використання ресурсу Code.org"}, {"id": 72, "title": "Google Classroom: створення класу, запрошення учасників і публікація матеріалів"}, {"id": 73, "title": "Google Classroom: завдання, оцінювання та відгуки"}, {"id": 74, "title": "Електронні журнали на сервісі «Нові знання»"}];
@@ -434,12 +478,224 @@
     }
   }
 
+  const JSUBJECTS = [
+    { key: "ism", label: "ІСМ", wf: "works", subs: "submissions", jr: "journal", works: WORKS },
+    { key: "dilov", label: "ІТ та КГ", wf: "works_dilov", subs: "submissions_dilov", jr: "journal_dilov", works: [{"id": 1, "title": "Налаштування параметрів ОС Windows 11, диспетчера завдань та електроживлення"}, {"id": 2, "title": "Інсталяція та конфігурування ОС у віртуальному середовищі (VirtualBox)"}, {"id": 3, "title": "Шифрування накопичувачів (BitLocker) та розмежування прав доступу на ПК"}, {"id": 4, "title": "Технічне обслуговування оргтехніки: знищувачі документів, ламінатори, палітурники"}, {"id": 5, "title": "Підключення, налаштування та адміністрування мережевого БФП і сканера"}, {"id": 6, "title": "Мобільні та хмарні AI OCR-сервіси (Google Lens, Adobe Scan) для цифровізації документів"}, {"id": 7, "title": "Конвертація та форматування складних PDF-документів у MS Word"}, {"id": 8, "title": "Автоматизація перекладу та аналізу документів за допомогою DeepL і ChatGPT/Claude"}, {"id": 9, "title": "Моделювання та конфігурування локальної мережі в Cisco Packet Tracer"}, {"id": 10, "title": "Налаштування спільного доступу до мережевих папок, принтерів та ресурсів"}, {"id": 11, "title": "Організація автоматичного резервного копіювання даних у хмару та антивірусний захист"}, {"id": 12, "title": "Налаштування безпеки веб-браузерів та алгоритми розширеного пошуку"}, {"id": 13, "title": "Організація спільної роботи з документами в Google Workspace / MS 365"}, {"id": 14, "title": "Створення та конфігурування корпоративного сайту/бази знань (Notion / Google Sites)"}, {"id": 15, "title": "Наповнення та верстка структури сайту документообігу"}, {"id": 16, "title": "Автоматизована генерація мультимедійних презентацій через Gamma App"}, {"id": 17, "title": "Розробка презентаційних матеріалів у Canva Magic Design"}, {"id": 18, "title": "Створення інтерактивних презентацій із масштабованим інтерфейсом (Prezi)"}, {"id": 19, "title": "Конструювання електронних анкет та опитувальників у Google Forms"}, {"id": 20, "title": "Автоматизація обробки даних опитувань та побудова дашбордів"}, {"id": 21, "title": "Налаштування сценаріїв автоматизації рутинного документообігу (Zapier / Make)"}, {"id": 22, "title": "Промпт-інжиніринг для генерації проєктів службових документів"}, {"id": 23, "title": "Систематизація електронного архіву у хмарному сховищі"}, {"id": 24, "title": "Модульна контрольна робота №1 (Захист практичних навичок V семестру)"}, {"id": 25, "title": "Організація командної роботи на інтерактивних дошках (Miro, FigJam, Padlet)"}, {"id": 26, "title": "Створення інтерактивних вікторин та опитувань для персоналу (Kahoot, Mentimeter)"}, {"id": 27, "title": "Розробка гейміфікованого контенту для адаптації працівників (Wordwall, LearningApps)"}, {"id": 28, "title": "Генерація графічних елементів та фірмового стилю за допомогою AI (Canva AI, Looka)"}, {"id": 29, "title": "Створення інтерактивних головоломок та квестів для тренінгів (Interacty)"}, {"id": 30, "title": "Конструювання цифрових інтерактивних робочих аркушів (Wizer.me, Liveworksheets)"}, {"id": 31, "title": "Візуалізація часових ліній та етапів проектів (TimelineJS, Canva)"}, {"id": 32, "title": "Створення аналітичних інфографік та дашбордів у Genial.ly"}, {"id": 33, "title": "Розробка інфографіки та звітів у Piktochart"}, {"id": 34, "title": "Планування та тайм-менеджмент установи через Google Calendar"}, {"id": 35, "title": "Розробка цифрових візитних карток, резюме та портфоліо фахівця в Canva"}, {"id": 36, "title": "Генерація QR-кодів та цифрових візитівок для діловодів"}, {"id": 37, "title": "Створення коротких відеороликів за допомогою AI-відеогенераторів (Runway, HeyGen)"}, {"id": 38, "title": "Модульна контрольна робота №2 (Візуалізація та інтерактивний контент)"}, {"id": 39, "title": "Верстка нагородних документів (грамоти, сертифікати, подяки) в Canva"}, {"id": 40, "title": "Систематизація процесів за допомогою інтелект-карт (Mindomo, Whimsical)"}, {"id": 41, "title": "Створення ментальних карт знань у GitMind / MindMeister"}, {"id": 42, "title": "Публікація цифрових фліпбуків та каталогів (Book Creator, Heyzine)"}, {"id": 43, "title": "Проектування мультимедійних плакатів (ThingLink, Genial.ly)"}, {"id": 44, "title": "Розробка навчальних веб-квестів для корпоративного навчання"}, {"id": 45, "title": "Створення інтерактивних презентацій із зворотним зв'язком (Nearpod, Wepik)"}, {"id": 46, "title": "Розробка навчальних відеоінструкцій із тестами (Edpuzzle, H5P)"}, {"id": 47, "title": "Автоматизація створення розкладів та планів заходів"}, {"id": 48, "title": "Підсумкова комплексна практична робота: формування та захист цифрового портфоліо діловода (Залік)"}] },
+    { key: "arch", label: "Архітектура комп'ютерів", wf: "works_arch", subs: "submissions_arch", jr: "journal_arch", works: [{"id": 1, "title": "Архітектурні особливості комп'ютерів різних типів. Класифікація систем комп'ютерів. Основні характеристики ПК"}, {"id": 2, "title": "Вивчення архітектури персонального комп'ютера. Дослідження процесора"}, {"id": 3, "title": "Вивчення архітектури персонального комп'ютера. Дослідження материнської плати"}, {"id": 4, "title": "Дослідження порядку запуску комп'ютера"}, {"id": 5, "title": "Завантаження ПК та BIOS. Загальні налаштування BIOS"}, {"id": 6, "title": "Уніфікований програмний інтерфейс UEFI, що розширюється"}, {"id": 7, "title": "Складання персонального комп'ютера"}, {"id": 8, "title": "Збирання і розбирання комп'ютерів у програмі «IT Essentials Virtual Desktop»"}, {"id": 9, "title": "Дослідження роботи комп'ютера"}, {"id": 10, "title": "Внутрішня пам'ять персонального комп'ютера"}, {"id": 11, "title": "Корпус, блок живлення та роз'єми системного блоку ПК"}, {"id": 12, "title": "Відеоадаптер персонального комп'ютера"}, {"id": 13, "title": "Призначення та інтерфейси системи вводу-виводу комп'ютерів"}, {"id": 14, "title": "Принцип дії та основні характеристики запам'ятовуючих пристроїв: дискових накопичувачів, оперативної та флеш-пам'яті"}, {"id": 15, "title": "Пристрої з USB інтерфейсом"}, {"id": 16, "title": "Локальна комп'ютерна мережа, контроль мережевого трафіку. Налаштування і діагностика"}, {"id": 17, "title": "Системні та локальні інтерфейси ПЕОМ"}, {"id": 18, "title": "Отримання інформації про порти та контролери. Підключення до ПК пристроїв вводу-виводу"}, {"id": 19, "title": "Встановлення і налаштування контролерів і адаптерів"}, {"id": 20, "title": "Налагодження комп'ютерної системи"}, {"id": 21, "title": "Файлові системи зберігання інформації. Дискові запам'ятовуючі пристрої"}, {"id": 22, "title": "Тестування, логічна організація та форматування HDD"}, {"id": 23, "title": "Типи збоїв та відмов. Звукові сигнали материнської плати. Наслідки, їх усунення"}, {"id": 24, "title": "Особливі варіанти загрузки системи та порядок їх використання. Самодіагностування комп'ютерів"}, {"id": 25, "title": "Діагностика ПК post-картами"}, {"id": 26, "title": "Діагностика ПК за допомогою програм та утиліт"}, {"id": 27, "title": "Створення завантажувальних дискет, CD/DVD-дисків, флеш-накопичувачів"}, {"id": 28, "title": "Створення завантажувальної флешки за допомогою спеціальних програм UltraISO, Rufus"}, {"id": 29, "title": "Способи інсталяції драйверів для всіх пристроїв ПК"}, {"id": 30, "title": "Поділ жорсткого диску на логічні, їх форматування. Клонування дисків"}, {"id": 31, "title": "Вибір параметрів та типу дискової підсистеми зовнішньої пам'яті комп'ютера за призначенням"}, {"id": 32, "title": "Програмна діагностика жорстких дисків, карт пам'яті та флеш-накопичувачів спеціальними утилітами"}, {"id": 33, "title": "Відновлення системи Windows. Відновлення видалених файлів за допомогою програми R-Studio"}, {"id": 34, "title": "Дистанційна передача даних між ПК"}, {"id": 35, "title": "Системи числення. Машинні коди. Арифметичні основи комп'ютера"}, {"id": 36, "title": "Арифметичні операції над числами з фіксованою крапкою і над двійковими числами з плаваючою крапкою"}, {"id": 37, "title": "Кодування інформації"}, {"id": 38, "title": "Кодування і декодування інформації. Робота з програмами «Binary Game» та «Декодування»"}, {"id": 39, "title": "Логічні основи комп'ютерів. Тренажер «Логіка»"}, {"id": 40, "title": "Незвичайні системи числення. Дванадцяткова система числення"}, {"id": 41, "title": "Незвичайні системи числення. Фібоначієва система числення"}, {"id": 42, "title": "Незвичайні системи числення. Факторіальна система числення"}] },
+    { key: "algo", label: "Алгоритмізація і методи обчислень", wf: "works_algo", subs: "submissions_algo", jr: "journal_algo", works: [{"id": 1, "title": "Визначення алгоритму. Способи описання та властивості, класи алгоритмів"}, {"id": 2, "title": "Міри складності алгоритмів. Класи задач P і NP"}, {"id": 3, "title": "Інтерполяція та задача інтерполяції"}, {"id": 4, "title": "Методи розв'язування нелінійних рівнянь. Метод поділу відрізка навпіл, метод хорд"}, {"id": 5, "title": "Методи розв'язування нелінійних рівнянь. Метод Ньютона (дотичних). Метод ітерації"}, {"id": 6, "title": "Алгоритми обчислення похибок"}, {"id": 7, "title": "Алгоритми пошуку. Загальна класифікація та принципи роботи"}, {"id": 8, "title": "Алгоритми сортування. Загальна класифікація та принципи роботи"}, {"id": 9, "title": "Лінійний (послідовний) пошук"}, {"id": 10, "title": "Двійковий (бінарний, діленням навпіл) пошук"}, {"id": 11, "title": "Пошук рядка"}, {"id": 12, "title": "Порівняльний аналіз прямих методів сортування"}, {"id": 13, "title": "Сортування методом обміну (бульбашкове сортування)"}, {"id": 14, "title": "Сортування Шелла"}, {"id": 15, "title": "Швидке сортування QuickSort (сортування Хоара)"}, {"id": 16, "title": "Рекурсія. Схема роботи рекурсії. Форми рекурсивних процедур"}, {"id": 17, "title": "Основи створення алгоритмів"}, {"id": 18, "title": "Створення лінійних алгоритмів"}, {"id": 19, "title": "Створення алгоритмів на обчислення"}, {"id": 20, "title": "Створення алгоритмів з розгалуженням"}, {"id": 21, "title": "Створення алгоритмів на цикли"}, {"id": 22, "title": "Створення алгоритмів на цикли. Повний перебір"}, {"id": 23, "title": "Алгоритм Евкліда. Табулювання функції"}, {"id": 24, "title": "Створення алгоритмів знаходження сум і добутків"}, {"id": 25, "title": "Створення алгоритмів обчислення інтегралів"}, {"id": 26, "title": "Створення алгоритмів розв'язування рівнянь"}, {"id": 27, "title": "Алгоритми сортування"}, {"id": 28, "title": "Створення алгоритмів впорядкування"}, {"id": 29, "title": "Динамічне програмування"}, {"id": 30, "title": "Жадібні алгоритми"}, {"id": 31, "title": "Створення алгоритмів з геометрією"}, {"id": 32, "title": "Створення алгоритмів на опрацювання тексту"}, {"id": 33, "title": "Створення алгоритмів"}, {"id": 34, "title": "Модульна контрольна робота"}] },
+    { key: "mitp", label: "Мови і технології програмування", wf: "works_mitp", subs: "submissions_mitp", jr: "journal_mitp", works: [{"id": 1, "title": "Алгоритм. Мова програмування. Середовище програмування"}, {"id": 2, "title": "Особливості мови програмування Python. Синтаксис. Команда виведення"}, {"id": 3, "title": "Змінні. Коментування коду. Команда присвоєння. Операції над цілими числами. Команда введення"}, {"id": 4, "title": "Форматоване виведення даних: f-рядки, специфікатори форматування чисел та вирівнювання тексту"}, {"id": 5, "title": "Операції над дійсними числами. Застосування функцій модуля math для складних обчислень"}, {"id": 6, "title": "Створення математичних та розрахункових програм"}, {"id": 7, "title": "Черепашкова графіка в мові Python"}, {"id": 8, "title": "Створення програм з простою графікою"}, {"id": 9, "title": "Практикум: розробка розрахункових програм та графічних сюжетів"}, {"id": 10, "title": "Модульна контрольна робота №1 (МКР)"}, {"id": 11, "title": "Логічний тип даних. Простий умовний оператор"}, {"id": 12, "title": "Складні умови та вкладені умовні конструкції (if-elif-else)"}, {"id": 13, "title": "Цикл while. Інструкція break. Команда continue"}, {"id": 14, "title": "Створення програм з оператором while та обчислення математичних рядів"}, {"id": 15, "title": "Кортежі. Функція range(), цикл for"}, {"id": 16, "title": "Створення програм з циклом for та вкладеними циклами"}, {"id": 17, "title": "Алгоритмізація: алгоритм Евкліда (пошук НСД/НСК), перевірка чисел на простоту"}, {"id": 18, "title": "Покрокове відлагодження коду (Debugging) та трасування виконання циклічних алгоритмів"}, {"id": 19, "title": "Створення програм з циклами та черепашковою графікою"}, {"id": 20, "title": "Практикум з розв'язування комбінованих алгоритмічних задач"}, {"id": 21, "title": "Модульна контрольна робота №2 (МКР)"}, {"id": 22, "title": "Списки та одновимірні масиви. Основні операції та методи"}, {"id": 23, "title": "Сортування списків (алгоритми «бульбашки» та вибору)"}, {"id": 24, "title": "Створення програм для обробки одновимірних списків"}, {"id": 25, "title": "Двовимірні списки (матриці): створення, випадкове заповнення та виведення на екран"}, {"id": 26, "title": "Алгоритми обробки матриць: пошук елементів, робота з головною та бічною діагоналями"}, {"id": 27, "title": "Рядки. Зрізи рядків та базові методи для роботи з текстом"}, {"id": 28, "title": "Поглиблений аналіз тексту: використання методів split(), join(), очищення від спецсимволів"}, {"id": 29, "title": "Створення програм шифрування та криптографічної обробки тексту на мові Python"}, {"id": 30, "title": "Вступ до регулярних виразів (модуль re): розбір та перевірка текстових форматів (e-mail, номери телефонів, дати)"}, {"id": 31, "title": "Комплексний практикум з обробки матричних та текстових даних"}, {"id": 32, "title": "Модульна контрольна робота №3 (МКР)"}, {"id": 33, "title": "Функції. Передача параметрів (*args, **kwargs), значення за замовчуванням"}, {"id": 34, "title": "Створення програм з використанням користувацьких функцій"}, {"id": 35, "title": "Рекурсивні функції та алгоритми"}, {"id": 36, "title": "Створення програм з функціями та графічними елементами"}, {"id": 37, "title": "Множини та операції над ними"}, {"id": 38, "title": "Словники (dict) та обробка структурованих даних"}, {"id": 39, "title": "Створення програм з використанням словників та множин"}, {"id": 40, "title": "Робота з текстовими файлами (зчитування, запис, допис)"}, {"id": 41, "title": "Структуровані файли: зчитування та збереження даних у форматі .json"}, {"id": 42, "title": "Опрацювання виняткових ситуацій (try...except...finally)"}, {"id": 43, "title": "Надійна обробка помилок при роботі з файлами та некоректним введенням даних"}, {"id": 44, "title": "Модульна контрольна робота №4 (МКР)"}, {"id": 45, "title": "Вступ до CustomTkinter. Встановлення бібліотеки, створення базового вікна CTk, налаштування тем оформлення (Dark, Light, System) та кольорових палітр"}, {"id": 46, "title": "Основні віджети CTkLabel, CTkButton, CTkEntry, CTkTextbox. Стилізація елементів (заокруглення кутів, кольори фону та шрифти)"}, {"id": 47, "title": "Менеджери геометрії (pack, grid, place) та адаптивна верстка у контейнерах CTkFrame і CTkScrollableFrame"}, {"id": 48, "title": "Робота з режимами вигляду (Appearance Mode), інтерактивні перемикачі тем та діалогові вікна CTkInputDialog"}, {"id": 49, "title": "Інтерактивні віджети вибору: CTkRadioButton, CTkCheckBox, CTkSwitch, CTkOptionMenu, CTkComboBox"}, {"id": 50, "title": "Багатовіконні інтерфейси: створення та робота з додатковими вікнами CTkToplevel"}, {"id": 51, "title": "Обробка подій та зв'язування методів (command, bind()). Індикатори та повзунки (CTkSlider, CTkProgressBar)"}, {"id": 52, "title": "Динамічна генерація віджетів у циклі та створення списків/карток даних у CTkScrollableFrame"}, {"id": 53, "title": "Валідація даних у сучасному GUI та обробка помилок введення з виведенням повідомлень користувачу"}, {"id": 54, "title": "Створення сучасної віконної програми з темним інтерфейсом (наприклад, шифрувальник або обробник тексту)"}, {"id": 55, "title": "Комплексна практична робота: розробка багатовіконного GUI-додатка на CustomTkinter"}, {"id": 56, "title": "Модульна контрольна робота №5 (МКР)"}, {"id": 57, "title": "Полотно CTkCanvas. Малювання базових графічних примітивів (лінії, прямокутники, овали) у сучасному стилі"}, {"id": 58, "title": "Створення векторних графічних елементів та кастомних схем у середовищі CustomTkinter"}, {"id": 59, "title": "Ідентифікатори об'єктів, теги та базова анімація елементів на CTkCanvas"}, {"id": 60, "title": "Створення анімованих графічних інтерфейсів з інтерактивним керуванням об'єктами"}, {"id": 61, "title": "Робота з растровими зображеннями та іконками за допомогою CTkImage та бібліотеки Pillow (PIL)"}, {"id": 62, "title": "Візуалізація даних: побудова сучасних стовпчастих та кругових діаграм за вхідними даними"}, {"id": 63, "title": "Фізика анімації: відстеження зіткнень об'єктів (collision detection) та відскоки від меж полотна"}, {"id": 64, "title": "Створення сучасних інтерактивних міні-ігор або тренажерів на CustomTkinter"}, {"id": 65, "title": "Розробка графічних інтерфейсів для складних освітніх застосунків"}, {"id": 66, "title": "Підсумковий проєкт: розробка сучасного навчального застосунку або візуального тренажера"}, {"id": 67, "title": "Презентація та захист розробленого підсумкового CustomTkinter-проєкту"}, {"id": 68, "title": "Модульна контрольна робота №6 (МКР)"}, {"id": 69, "title": "Знайомство з мовою програмування C/C++. Перша програма (Hello World)"}, {"id": 70, "title": "Присвоєння і вирази"}, {"id": 71, "title": "Потоки. Введення — виведення даних"}, {"id": 72, "title": "Арифметичні вирази на C++"}, {"id": 73, "title": "Адреси даних. Вказівники. Динамічна пам’ять"}, {"id": 74, "title": "Розгалуження"}, {"id": 75, "title": "Створення програм з розгалуженнями"}, {"id": 76, "title": "Цикли"}, {"id": 77, "title": "Створення програм з циклами"}, {"id": 78, "title": "Функції"}, {"id": 79, "title": "Створення програм з функціями"}, {"id": 80, "title": "Створення програм з функціями"}, {"id": 81, "title": "Масиви на мові C++"}, {"id": 82, "title": "Створення програм з масивами"}, {"id": 83, "title": "Створення програм з масивами"}, {"id": 84, "title": "Багатовимірні масиви"}, {"id": 85, "title": "Створення програм з масивами"}, {"id": 86, "title": "Створення програм з масивами"}, {"id": 87, "title": "Рядки на мові C++"}, {"id": 88, "title": "Вступ до ООП"}, {"id": 89, "title": "Об’єкт форма, текстове поле, зображення, кнопка"}, {"id": 90, "title": "Програмування розгалужень"}, {"id": 91, "title": "Об’єкти керування"}, {"id": 92, "title": "Створення програм з розгалуженнями"}, {"id": 93, "title": "Програмування циклів. Створення програм з циклами"}, {"id": 94, "title": "Програмування циклів. Створення програм з циклами (продовження)"}, {"id": 95, "title": "Створення програми «Вивчаємо англійську»"}, {"id": 96, "title": "Відлагодження програми «Вивчаємо англійську»"}, {"id": 97, "title": "Об’єктно-орієнтоване програмування у C++ Builder"}, {"id": 98, "title": "Розвиток навичок ООП у C++ Builder"}, {"id": 99, "title": "Створення власного проекту"}, {"id": 100, "title": "Створення власного проекту (продовження)"}] },
+  ];
+
+  /* ---------- журнал результатів ---------- */
+  const STATUS_LABEL = { pending: "очікує перевірки", review: "перевіряє викладач", error: "помилка перевірки" };
+  const STATUS_ICON = { pending: "⏳", review: "👁", error: "⚠" };
+  const jst = { key: "", people: null, loadedAt: null, view: "matrix", busy: false };
+
+  const jSubj = () => JSUBJECTS.find((s) => s.key === $("jSubj").value) || JSUBJECTS[0];
+  function sayJ(text, ok) { const m = $("jmsg"); m.textContent = text; m.className = "msg " + (ok ? "ok" : "err"); }
+  function mk(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  const fmtDate = (v) => { try { const d = v && v.toDate ? v.toDate() : null; return d ? d.toLocaleString("uk-UA") : ""; } catch (_) { return ""; } };
+  const avg = (arr) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null);
+  const fmtAvg = (x) => (x === null ? "—" : x.toFixed(1));
+
+  async function loadJournal() {
+    if (jst.busy) return;
+    const S = jSubj();
+    jst.busy = true; $("jLoad").disabled = true; sayJ("Завантажую дані…", true);
+    try {
+      const [st, tg, sb, jr] = await Promise.all([
+        getDocs(collection(db, "students")),
+        getDocs(collection(db, "teacher_grades")),
+        getDocs(query(collection(db, S.subs), where("status", "in", ["pending", "review", "error"]))),
+        getDocs(query(collection(db, S.jr), where("hold", "==", true)))
+      ]);
+      const people = {};
+      const P = (uid) => people[uid] || (people[uid] = { uid, name: uid, group: "", self: {}, score: {}, subs: {}, hold: {} });
+      st.forEach((d) => {
+        const x = d.data() || {}, p = P(d.id), m = x.meta || {};
+        p.name = String(m.name || "").trim() || d.id; p.group = String(m.group || "").trim(); p.self = x[S.wf] || {};
+      });
+      tg.forEach((d) => { const w = (d.data() || {})[S.wf]; if (w) P(d.id).score = w; });
+      sb.forEach((d) => { const x = d.data() || {}; if (x.uid) P(x.uid).subs[x.pr] = x; });
+      jr.forEach((d) => { const x = d.data() || {}; if (x.uid) P(x.uid).hold[x.pr] = x; });
+      jst.key = S.key; jst.people = people; jst.loadedAt = new Date();
+      const groups = Array.from(new Set(Object.values(people).map((p) => p.group).filter(Boolean))).sort((x, y) => x.localeCompare(y, "uk"));
+      const sel = $("jGroup"), prev = sel.value;
+      sel.innerHTML = ""; sel.appendChild(mk("option", "", "Усі групи")).value = "";
+      groups.forEach((g) => { const o = mk("option", "", g); o.value = g; sel.appendChild(o); });
+      sel.value = groups.indexOf(prev) > -1 ? prev : "";
+      $("jStamp").textContent = "оновлено " + jst.loadedAt.toLocaleTimeString("uk-UA");
+      sayJ("", true);
+    } catch (e) {
+      jst.people = null;
+      sayJ(e && e.code === "permission-denied"
+        ? "Немає доступу до даних студентів. Додайте в правила Firestore читання для викладача (див. інструкцію в чаті)."
+        : "Не вдалося завантажити: " + errText(e), false);
+    }
+    jst.busy = false; $("jLoad").disabled = false; renderJournal();
+  }
+
+  const selfActive = (p) => Object.keys(p.self).some((k) => { const w = p.self[k] || {}; return (w.status && w.status !== "todo") || typeof w.grade === "number"; });
+
+  function visiblePeople() {
+    if (!jst.people) return [];
+    const g = $("jGroup").value, all = $("jAll").checked, me = auth.currentUser && auth.currentUser.uid;
+    return Object.values(jst.people)
+      .filter((p) => (!g || p.group === g) &&
+        (all || (p.uid !== me && (Object.keys(p.score).length || Object.keys(p.subs).length || selfActive(p)))))
+      .sort((x, y) => x.name.localeCompare(y.name, "uk"));
+  }
+
+  const scoreOf = (p, id) => { const s = p.score[id]; return s && typeof s.score === "number" ? s.score : null; };
+
+  function cellInfo(p, id) {
+    const sc = p.score[id], sb = p.subs[id], sf = p.self[id] || {}, s = scoreOf(p, id);
+    if (s !== null) {
+      let t = "Оцінка " + s + (sc.date ? " · " + sc.date : "") + (sc.manual ? " · вручну" : sc.auto ? " · авто" : "");
+      if (sb) t += " · повторна здача: " + (STATUS_LABEL[sb.status] || sb.status);
+      return { text: String(s) + (sb ? "↻" : ""), cls: s >= 10 ? "hi" : s >= 7 ? "mid" : "lo", title: t };
+    }
+    if (sb) {
+      const h = p.hold[id]; let t = STATUS_LABEL[sb.status] || sb.status;
+      if (h && h.flags && h.flags.length) t += ": " + h.flags.join("; ");
+      if (sb.status === "error" && sb.msg) t += ": " + sb.msg;
+      return { text: STATUS_ICON[sb.status] || "?", cls: "st-" + sb.status, title: t };
+    }
+    if (sf.status === "done") return { text: "✓", cls: "self", title: "Студент позначив «виконано», але не здав звіт" };
+    if (sf.status === "progress") return { text: "…", cls: "self", title: "Студент позначив «у процесі»" };
+    return { text: "", cls: "", title: "" };
+  }
+
+  function pstats(p, S) {
+    const ids = S.works.map((w) => w.id);
+    const sc = ids.map((id) => scoreOf(p, id)).filter((x) => x !== null);
+    return { graded: sc.length, avg: avg(sc), waiting: ids.filter((id) => p.subs[id]).length };
+  }
+
+  function renderCards(S, people) {
+    const box = $("jCards"); box.innerHTML = "";
+    const all = [];
+    let waiting = 0, needs = 0;
+    people.forEach((p) => {
+      S.works.forEach((w) => {
+        const s = scoreOf(p, w.id); if (s !== null) all.push(s);
+        const sb = p.subs[w.id];
+        if (sb) { waiting++; if (sb.status !== "pending") needs++; }
+      });
+    });
+    [[people.length, "студентів у списку"], [all.length, "оцінених робіт"], [fmtAvg(avg(all)), "середній бал"],
+     [waiting, "очікують перевірки"], [needs, "потребують уваги"]].forEach(([v, l]) => {
+      const c = mk("div", "card"); c.appendChild(mk("b", "", String(v))); c.appendChild(mk("span", "", l)); box.appendChild(c);
+    });
+    $("jvAttn").textContent = "Потребують уваги" + (needs ? " (" + needs + ")" : "");
+  }
+
+  function renderMatrix(S, people) {
+    const t = mk("table", "jm"), hr = mk("tr");
+    hr.appendChild(mk("th", "", "Студент")); hr.appendChild(mk("th", "", "Група"));
+    S.works.forEach((w) => { const th = mk("th", "c", String(w.id)); th.title = "ПР " + w.id + ". " + w.title; hr.appendChild(th); });
+    hr.appendChild(mk("th", "c", "Оцінено")); hr.appendChild(mk("th", "c", "Сер."));
+    const thead = mk("thead"); thead.appendChild(hr); t.appendChild(thead);
+    const tb = mk("tbody");
+    people.forEach((p) => {
+      const tr = mk("tr"), nm = mk("td", "nm", p.name); tr.appendChild(nm);
+      tr.appendChild(mk("td", "", p.group));
+      S.works.forEach((w) => { const c = cellInfo(p, w.id), td = mk("td", "c " + c.cls, c.text); if (c.title) td.title = c.title; tr.appendChild(td); });
+      const s = pstats(p, S);
+      tr.appendChild(mk("td", "c", String(s.graded))); tr.appendChild(mk("td", "c", fmtAvg(s.avg)));
+      tb.appendChild(tr);
+    });
+    if (!people.length) { const tr = mk("tr"), td = mk("td", "", "Немає студентів за цими умовами."); td.colSpan = S.works.length + 4; tr.appendChild(td); tb.appendChild(tr); }
+    t.appendChild(tb); return t;
+  }
+
+  function renderByWork(S, people) {
+    const t = mk("table", "jm"), hr = mk("tr");
+    ["ПР", "Тема", "Оцінено", "Сер. бал", "Очікують", "Перевіряє викладач", "Помилки", "Позначили «виконано» без здачі"].forEach((h, i) => hr.appendChild(mk("th", i > 1 ? "c" : "", h)));
+    const thead = mk("thead"); thead.appendChild(hr); t.appendChild(thead);
+    const tb = mk("tbody");
+    S.works.forEach((w) => {
+      let sc = [], pend = 0, rev = 0, err = 0, selfDone = 0;
+      people.forEach((p) => {
+        const s = scoreOf(p, w.id), sb = p.subs[w.id];
+        if (s !== null) sc.push(s);
+        if (sb) { if (sb.status === "pending") pend++; else if (sb.status === "review") rev++; else if (sb.status === "error") err++; }
+        if (s === null && !sb && p.self[w.id] && p.self[w.id].status === "done") selfDone++;
+      });
+      const tr = mk("tr"); tr.appendChild(mk("td", "", "ПР " + w.id)); tr.appendChild(mk("td", "wrapn", w.title));
+      [sc.length + " з " + people.length, fmtAvg(avg(sc)), pend || "", rev || "", err || "", selfDone || ""].forEach((v) => tr.appendChild(mk("td", "c", String(v))));
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); return t;
+  }
+
+  function renderAttention(S, people) {
+    const rank = { review: 0, error: 1, pending: 2 }, items = [];
+    const wt = {}; S.works.forEach((w) => { wt[w.id] = w.title; });
+    people.forEach((p) => Object.keys(p.subs).forEach((k) => { const sb = p.subs[k]; if (wt[sb.pr] !== undefined) items.push({ p, id: +sb.pr, sb, h: p.hold[sb.pr] }); }));
+    items.sort((x, y) => (rank[x.sb.status] - rank[y.sb.status]) || x.p.name.localeCompare(y.p.name, "uk") || x.id - y.id);
+    const t = mk("table", "jm"), hr = mk("tr");
+    ["Студент", "Робота", "Статус", "Здано", "Деталі"].forEach((h) => hr.appendChild(mk("th", "", h)));
+    const thead = mk("thead"); thead.appendChild(hr); t.appendChild(thead);
+    const tb = mk("tbody");
+    items.forEach((it) => {
+      const tr = mk("tr"); tr.appendChild(mk("td", "nm", it.p.name));
+      tr.appendChild(mk("td", "wrapn", "ПР " + it.id + ". " + wt[it.id]));
+      tr.appendChild(mk("td", "st-" + it.sb.status, (STATUS_ICON[it.sb.status] || "") + " " + (STATUS_LABEL[it.sb.status] || it.sb.status)));
+      tr.appendChild(mk("td", "", fmtDate(it.sb.submittedAt)));
+      const det = [];
+      if (it.h) {
+        if (typeof it.h.score === "number") det.push("оцінка грейдера " + it.h.score + " (не опублікована)");
+        (it.h.flags || []).forEach((f) => det.push(f));
+        if ((it.h.copies || []).length) det.push("схожість: " + it.h.copies.map((c) => ((jst.people[c.uid] || {}).name || c.uid) + " " + c.pct + "%").join(", "));
+      }
+      if (it.sb.status === "error" && it.sb.msg) det.push(it.sb.msg);
+      tr.appendChild(mk("td", "wrapn", det.join("; ")));
+      tb.appendChild(tr);
+    });
+    if (!items.length) { const tr = mk("tr"), td = mk("td", "", "Усе перевірено: нічого не чекає на рішення."); td.colSpan = 5; tr.appendChild(td); tb.appendChild(tr); }
+    t.appendChild(tb); return t;
+  }
+
+  function renderJournal() {
+    const body = $("jBody"); body.innerHTML = "";
+    ["jvMatrix", "jvWorks", "jvAttn"].forEach((id) => $(id).classList.toggle("on", id === { matrix: "jvMatrix", works: "jvWorks", attn: "jvAttn" }[jst.view]));
+    if (!jst.people) { $("jCards").innerHTML = ""; return; }
+    const S = JSUBJECTS.find((s) => s.key === jst.key) || jSubj(), people = visiblePeople();
+    renderCards(S, people);
+    body.appendChild(jst.view === "works" ? renderByWork(S, people) : jst.view === "attn" ? renderAttention(S, people) : renderMatrix(S, people));
+  }
+
+  function exportCsv() {
+    if (!jst.people) return;
+    const S = JSUBJECTS.find((s) => s.key === jst.key) || jSubj(), people = visiblePeople();
+    const esc = (v) => { v = String(v == null ? "" : v); return /[";\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    const lines = [["Студент", "Група"].concat(S.works.map((w) => "ПР " + w.id), ["Оцінено", "Сер. бал"]).map(esc).join(";")];
+    people.forEach((p) => {
+      const s = pstats(p, S);
+      lines.push([p.name, p.group].concat(S.works.map((w) => { const x = scoreOf(p, w.id); return x === null ? "" : x; }), [s.graded, s.avg === null ? "" : s.avg.toFixed(1).replace(".", ",")]).map(esc).join(";"));
+    });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    a.download = "journal_" + S.key + ".csv"; document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  JSUBJECTS.forEach((s) => { const o = mk("option", "", s.label); o.value = s.key; $("jSubj").appendChild(o); });
+  $("jSubj").addEventListener("change", loadJournal);
+  $("jLoad").addEventListener("click", loadJournal);
+  $("jGroup").addEventListener("change", renderJournal);
+  $("jAll").addEventListener("change", renderJournal);
+  $("jCsv").addEventListener("click", exportCsv);
+  [["jvMatrix", "matrix"], ["jvWorks", "works"], ["jvAttn", "attn"]].forEach(([id, v]) => $(id).addEventListener("click", () => { jst.view = v; renderJournal(); }));
+
   function showTab(which) {
-    $("paneRel").hidden = which !== "rel"; $("paneIns").hidden = which !== "ins";
-    $("tabRel").classList.toggle("on", which === "rel"); $("tabIns").classList.toggle("on", which === "ins");
+    $("paneRel").hidden = which !== "rel"; $("paneIns").hidden = which !== "ins"; $("paneJrn").hidden = which !== "jrn";
+    $("tabRel").classList.toggle("on", which === "rel"); $("tabIns").classList.toggle("on", which === "ins"); $("tabJrn").classList.toggle("on", which === "jrn");
+    if (which === "jrn" && !jst.people && !jst.busy) loadJournal();
   }
   $("tabRel").addEventListener("click", () => showTab("rel"));
   $("tabIns").addEventListener("click", () => showTab("ins"));
+  $("tabJrn").addEventListener("click", () => showTab("jrn"));
   $("insFilter").addEventListener("input", renderIns);
   $("insBulk").addEventListener("click", pickMany);
 
