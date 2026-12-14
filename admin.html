@@ -498,6 +498,13 @@
   const avg = (arr) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null);
   const fmtAvg = (x) => (x === null ? "—" : x.toFixed(1));
 
+  const GROUPS = ["2-Ц", "3-Ц", "3-Р"];
+  // «2-ц», «2Ц», «2 ц», «3р», «3-P» (латинська P) → «2-Ц», «3-Р»; невідоме → "" (група «Інші»)
+  function normGroup(raw) {
+    const s = String(raw || "").toUpperCase().replace(/P/g, "Р").replace(/[\s\-–—_.]/g, "");
+    return GROUPS.find((g) => g.replace("-", "") === s) || "";
+  }
+
   async function loadJournal() {
     if (jst.busy) return;
     const S = jSubj();
@@ -513,16 +520,17 @@
       const P = (uid) => people[uid] || (people[uid] = { uid, name: uid, group: "", self: {}, score: {}, subs: {}, hold: {} });
       st.forEach((d) => {
         const x = d.data() || {}, p = P(d.id), m = x.meta || {};
-        p.name = String(m.name || "").trim() || d.id; p.group = String(m.group || "").trim(); p.self = x[S.wf] || {};
+        p.name = String(m.name || "").trim() || d.id; p.group = String(m.group || "").trim(); p.gn = normGroup(p.group); p.group = p.gn || p.group; p.self = x[S.wf] || {};
       });
       tg.forEach((d) => { const w = (d.data() || {})[S.wf]; if (w) P(d.id).score = w; });
       sb.forEach((d) => { const x = d.data() || {}; if (x.uid) P(x.uid).subs[x.pr] = x; });
       jr.forEach((d) => { const x = d.data() || {}; if (x.uid) P(x.uid).hold[x.pr] = x; });
       jst.key = S.key; jst.people = people; jst.loadedAt = new Date();
-      const groups = Array.from(new Set(Object.values(people).map((p) => p.group).filter(Boolean))).sort((x, y) => x.localeCompare(y, "uk"));
+      const groups = GROUPS.slice();
+      if (Object.values(people).some((p) => !p.gn)) groups.push("__other");
       const sel = $("jGroup"), prev = sel.value;
       sel.innerHTML = ""; sel.appendChild(mk("option", "", "Усі групи")).value = "";
-      groups.forEach((g) => { const o = mk("option", "", g); o.value = g; sel.appendChild(o); });
+      groups.forEach((g) => { const o = mk("option", "", g === "__other" ? "Інші (без групи)" : g); o.value = g; sel.appendChild(o); });
       sel.value = groups.indexOf(prev) > -1 ? prev : "";
       $("jStamp").textContent = "оновлено " + jst.loadedAt.toLocaleTimeString("uk-UA");
       sayJ("", true);
@@ -541,7 +549,7 @@
     if (!jst.people) return [];
     const g = $("jGroup").value, all = $("jAll").checked, me = auth.currentUser && auth.currentUser.uid;
     return Object.values(jst.people)
-      .filter((p) => (!g || p.group === g) &&
+      .filter((p) => (!g || (g === "__other" ? !p.gn : p.gn === g)) &&
         (all || (p.uid !== me && (Object.keys(p.score).length || Object.keys(p.subs).length || selfActive(p)))))
       .sort((x, y) => x.name.localeCompare(y.name, "uk"));
   }
