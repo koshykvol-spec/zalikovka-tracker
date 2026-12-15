@@ -563,7 +563,7 @@
       e.preventDefault();
       var w = window.open("about:blank", "_blank");
       var reads = [];
-      for (var i = 0; i < m.chunks; i++) reads.push(getDoc(doc(db, "instruction_files", "ism_" + work.id + "_" + m.v + "_" + i)));
+      for (var i = 0; i < m.chunks; i++) reads.push(getDoc(doc(db, "instruction_files", SUBJECT + "_" + work.id + "_" + m.v + "_" + i)));
       Promise.all(reads).then(function (snaps) {
         var parts = snaps.map(function (sn) { return sn.data().bytes.toUint8Array(); });
         var url = URL.createObjectURL(new Blob(parts, {type: "application/pdf"}));
@@ -806,7 +806,8 @@
 
   /* ---------- розклад відкриття робіт (керується з admin.html) ---------- */
 
-  var RELEASE_DOC = "release_ism";
+  var SUBJECT = "ism";                 // ключ предмета: config/release_<ключ>, instructions_<ключ>
+  var RELEASE_DOC = "release_" + SUBJECT;
   var RELEASE_DEFAULT = {firstPr: 35, startDate: "2027-01-18", perWeek: 2, dates: {}, force: {}};
   var release = RELEASE_DEFAULT;
   var unsubscribeRelease = null;
@@ -825,7 +826,7 @@
     return addDays(r.startDate, Math.floor((id - r.firstPr) / per) * 7);
   }
   function isOpen(id) {
-    if (id < release.firstPr) return true;
+    if (!release.firstPr || id < release.firstPr) return true;   // firstPr 0 — розкладу немає
     var f = release.force && release.force[id];
     if (f === "show") return true;
     if (f === "hide") return false;
@@ -862,9 +863,9 @@
   function watchRelease() {
     if (unsubscribeRelease) unsubscribeRelease();
     unsubscribeRelease = onSnapshot(doc(db, "config", RELEASE_DOC), function (snap) {
-      var d = snap.exists() ? snap.data() : {};
+      var has = snap.exists(), d = has ? snap.data() : {};
       release = {
-        firstPr: +d.firstPr || RELEASE_DEFAULT.firstPr,
+        firstPr: has ? (+d.firstPr || 0) : RELEASE_DEFAULT.firstPr,
         startDate: /^\d{4}-\d{2}-\d{2}$/.test(d.startDate || "") ? d.startDate : RELEASE_DEFAULT.startDate,
         perWeek: +d.perWeek || RELEASE_DEFAULT.perWeek,
         dates: d.dates || {},
@@ -887,7 +888,7 @@
   }
   function watchInstructions() {
     if (unsubscribeInstr) unsubscribeInstr();
-    unsubscribeInstr = onSnapshot(collection(db, "instructions_ism"), function (snap) {
+    unsubscribeInstr = onSnapshot(collection(db, "instructions_" + SUBJECT), function (snap) {
       instrMeta = {};
       snap.forEach(function (d) { instrMeta[d.id] = d.data(); });
       applyInstructions();

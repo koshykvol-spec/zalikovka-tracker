@@ -136,6 +136,10 @@
   .work-item { border-bottom: 1px solid var(--rule-soft); padding: 13px 4px 11px; }
   .work-item:first-child { border-top: 1px solid var(--rule-soft); }
   .work-item.is-hidden { display: none; }
+  .work-item.is-locked { display: none; }
+  .theme-section.no-open, .theme-bar-row.no-open { display: none; }
+  .release-note { margin: 0 0 18px; padding: 10px 14px; border: 1px solid var(--gold-soft); background: var(--gold-bg); color: var(--ink-soft); border-radius: 4px; font-size: 13.5px; }
+  .release-note b { color: var(--ink); }
 
   .row { display: grid; grid-template-columns: 46px 1fr 210px 68px 1fr; column-gap: 14px; align-items: center; }
   @media (max-width: 860px) {
@@ -452,6 +456,8 @@
   var themeBarsEl = document.getElementById("themeBars");
   var themeFractionEls = {}, themeRuleFillEls = {}, themeBarFillEls = {};
   var rowEls = {}, gradeInputEls = {}, statusButtonEls = {}, driveLineEls = {};
+  var themeSectionEls = {}, themeBarRowEls = {};
+  var instrLinkEls = {}, instrMeta = {};
 
   Object.keys(THEMES).map(Number).forEach(function (themeId) {
     var section = document.createElement("section");
@@ -471,12 +477,14 @@
     themeRuleFillEls[themeId] = fill;
     WORKS.filter(function (w) { return w.theme === themeId; }).forEach(function (w) { section.appendChild(buildRow(w)); });
     content.appendChild(section);
+    themeSectionEls[themeId] = section;
     themeFractionEls[themeId] = document.getElementById("frac-" + themeId);
     var barRow = document.createElement("div");
     barRow.className = "theme-bar-row";
     barRow.innerHTML = '<div class="theme-bar-head"><span>' + THEMES[themeId].name + '</span><span id="barfrac-' + themeId + '">0/0</span></div>' +
       '<div class="theme-bar-track"><div class="theme-bar-fill" id="barfill-' + themeId + '" style="width:0%"></div></div>';
     themeBarsEl.appendChild(barRow);
+    themeBarRowEls[themeId] = barRow;
   });
   Object.keys(THEMES).map(Number).forEach(function (themeId) { themeBarFillEls[themeId] = document.getElementById("barfill-" + themeId); });
 
@@ -521,6 +529,23 @@
     instrLink.target = "_blank";
     instrLink.rel = "noopener noreferrer";
     instrLink.textContent = "інструкція ↗";
+    instrLinkEls[work.id] = instrLink;
+    instrLink.addEventListener("click", function (e) {
+      var m = instrMeta[work.id];
+      if (!m || m.hidden || !m.chunks) return;        // немає завантаженої версії — звичайне посилання на pr/pr-NN.pdf
+      e.preventDefault();
+      var w = window.open("about:blank", "_blank");
+      var reads = [];
+      for (var i = 0; i < m.chunks; i++) reads.push(getDoc(doc(db, "instruction_files", SUBJECT + "_" + work.id + "_" + m.v + "_" + i)));
+      Promise.all(reads).then(function (snaps) {
+        var parts = snaps.map(function (sn) { return sn.data().bytes.toUint8Array(); });
+        var url = URL.createObjectURL(new Blob(parts, {type: "application/pdf"}));
+        if (w) w.location.href = url; else window.location.href = url;
+      }).catch(function () {
+        if (w) w.close();
+        alert("Не вдалося відкрити інструкцію. Спробуйте пізніше.");
+      });
+    });
     title.appendChild(instrLink);
     row.appendChild(title);
 
@@ -719,7 +744,10 @@
   function updateAll() {
     var total = WORKS.length, todo = 0, progress = 0, done = 0, gradeSum = 0, gradeCount = 0;
     var byTheme = {}; Object.keys(THEMES).forEach(function (k) { byTheme[k] = {done: 0, total: 0}; });
+    total = 0;
     WORKS.forEach(function (w) {
+      if (!isOpen(w.id)) return;
+      total++;
       var st = state.works[w.id];
       byTheme[w.theme].total++;
       if (st.status === "todo") todo++;
@@ -738,12 +766,105 @@
     ringFg.setAttribute("stroke-dashoffset", (RING_C * (1 - pct)).toFixed(1));
     Object.keys(THEMES).map(Number).forEach(function (themeId) {
       var t = byTheme[themeId];
+      themeSectionEls[themeId].classList.toggle("no-open", t.total === 0);
+      themeBarRowEls[themeId].classList.toggle("no-open", t.total === 0);
       var tp = t.total ? (t.done / t.total) * 100 : 0;
       themeFractionEls[themeId].textContent = t.done + "/" + t.total;
       themeRuleFillEls[themeId].style.width = tp + "%";
       themeBarFillEls[themeId].style.width = tp + "%";
       document.getElementById("barfrac-" + themeId).textContent = t.done + "/" + t.total;
     });
+  }
+
+  /* ---------- розклад відкриття робіт (керується з admin.html) ---------- */
+
+  var SUBJECT = "dilov";                 // ключ предмета: config/release_<ключ>, instructions_<ключ>
+  var RELEASE_DOC = "release_" + SUBJECT;
+  var RELEASE_DEFAULT = {firstPr: 0, startDate: "2027-01-01", perWeek: 2, dates: {}, force: {}};   // без розкладу, поки викладач не задасть його в адмінці
+  var release = RELEASE_DEFAULT;
+  var unsubscribeRelease = null;
+  var lastReleaseDay = "";
+
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+  function localDay(d) { return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+  function addDays(ymd, n) {
+    var p = ymd.split("-"), d = new Date(+p[0], +p[1] - 1, +p[2] + n);
+    return localDay(d);
+  }
+  function releaseDate(id) {
+    var r = release;
+    if (r.dates && /^\d{4}-\d{2}-\d{2}$/.test(r.dates[id] || "")) return r.dates[id];
+    var per = Math.max(1, +r.perWeek || 1);
+    return addDays(r.startDate, Math.floor((id - r.firstPr) / per) * 7);
+  }
+  function isOpen(id) {
+    if (!release.firstPr || id < release.firstPr) return true;   // firstPr 0 — розкладу немає
+    var f = release.force && release.force[id];
+    if (f === "show") return true;
+    if (f === "hide") return false;
+    return localDay(new Date()) >= releaseDate(id);
+  }
+  function fmtDay(ymd) { var p = ymd.split("-"); return p[2] + "." + p[1] + "." + p[0]; }
+
+  var releaseNote = document.createElement("div");
+  releaseNote.className = "release-note";
+  releaseNote.hidden = true;
+  content.insertBefore(releaseNote, content.firstChild);
+
+  function updateReleaseNote() {
+    var next = null;
+    WORKS.forEach(function (w) {
+      if (isOpen(w.id) || (release.force && release.force[w.id] === "hide")) return;
+      var d = releaseDate(w.id);
+      if (!next || d < next.date) next = {date: d, ids: [w.id]};
+      else if (d === next.date) next.ids.push(w.id);
+    });
+    if (!next) { releaseNote.hidden = true; return; }
+    var label = next.ids.length > 1 ? "ПР " + next.ids[0] + "–" + next.ids[next.ids.length - 1] : "ПР " + next.ids[0];
+    releaseNote.innerHTML = "Наступні роботи: <b>" + label + "</b> — відкриються " + fmtDay(next.date) + ".";
+    releaseNote.hidden = false;
+  }
+
+  function applyRelease() {
+    lastReleaseDay = localDay(new Date());
+    WORKS.forEach(function (w) { rowEls[w.id].classList.toggle("is-locked", !isOpen(w.id)); });
+    updateReleaseNote();
+    updateAll();
+  }
+
+  function watchRelease() {
+    if (unsubscribeRelease) unsubscribeRelease();
+    unsubscribeRelease = onSnapshot(doc(db, "config", RELEASE_DOC), function (snap) {
+      var has = snap.exists(), d = has ? snap.data() : {};
+      release = {
+        firstPr: has ? (+d.firstPr || 0) : RELEASE_DEFAULT.firstPr,
+        startDate: /^\d{4}-\d{2}-\d{2}$/.test(d.startDate || "") ? d.startDate : RELEASE_DEFAULT.startDate,
+        perWeek: +d.perWeek || RELEASE_DEFAULT.perWeek,
+        dates: d.dates || {},
+        force: d.force || {}
+      };
+      applyRelease();
+    }, function () { /* немає доступу до налаштувань — діє розклад за замовчуванням */ });
+  }
+  setInterval(function () { if (localDay(new Date()) !== lastReleaseDay) applyRelease(); }, 60000);
+  applyRelease();
+
+  /* ---------- інструкції, завантажені з адмінки (Firestore) ---------- */
+
+  var unsubscribeInstr = null;
+  function applyInstructions() {
+    WORKS.forEach(function (w) {
+      var m = instrMeta[w.id];
+      instrLinkEls[w.id].style.display = (m && m.hidden) ? "none" : "";
+    });
+  }
+  function watchInstructions() {
+    if (unsubscribeInstr) unsubscribeInstr();
+    unsubscribeInstr = onSnapshot(collection(db, "instructions_" + SUBJECT), function (snap) {
+      instrMeta = {};
+      snap.forEach(function (d) { instrMeta[d.id] = d.data(); });
+      applyInstructions();
+    }, function () { /* немає доступу — діють посилання на pr/pr-NN.pdf */ });
   }
 
   /* ---------- meta fields ---------- */
@@ -817,6 +938,8 @@
   function attachToUser(user) {
     currentUser = user;
     docRef = doc(db, "students", user.uid);
+    watchRelease();
+    watchInstructions();
 
     getDoc(docRef).then(function (snap) {
       if (snap.exists()) {
@@ -865,6 +988,8 @@
   function detachUser() {
     currentUser = null;
     docRef = null;
+    if (unsubscribeRelease) { unsubscribeRelease(); unsubscribeRelease = null; }
+    if (unsubscribeInstr) { unsubscribeInstr(); unsubscribeInstr = null; }
     if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
     if (unsubscribeTeacher) { unsubscribeTeacher(); unsubscribeTeacher = null; }
     if (unsubscribeSubs) { unsubscribeSubs(); unsubscribeSubs = null; }
