@@ -101,17 +101,21 @@
     { key: "dilov", file: "dilov.html", title: "ІТ та КГ",                         desc: "Інформаційні технології і комп'ютерна графіка" },
     { key: "arch",  file: "arch.html",  title: "Архітектура комп'ютерів",          desc: "Практичні роботи з архітектури комп'ютерів" },
     { key: "algo",  file: "algo.html",  title: "Алгоритмізація і методи обчислень", desc: "Практичні роботи з алгоритмізації" },
-    { key: "mitp",  file: "mitp.html",  title: "Мови і технології програмування",  desc: "Практичні роботи з МіТП" }
+    { key: "mitp",  file: "mitp.html",  title: "Мови і технології програмування",  desc: "Практичні роботи з МіТП" },
+    { key: "otip",  file: "otip.html",  title: "ОТіП",                             desc: "Обчислювальна техніка і програмування" },
+    { key: "ikt",   file: "ikt.html",   title: "ІКТ з методикою навчання",         desc: "Інформаційно-комунікаційні технології з методикою навчання" }
   ];
   // Яка група які предмети бачить (змінюється тут)
   const GROUP_SUBJECTS = {
     "2-Ц": ["ism"],
     "3-Р": ["dilov"],
-    "3-Ц": ["arch", "algo", "mitp"]
+    "3-Ц": ["arch", "algo", "mitp"],
+    "4-Р": ["otip"],
+    "4-Т": ["ikt"]
   };
 
   const normGroup = (raw) => {
-    const s = String(raw || "").toUpperCase().replace(/P/g, "Р").replace(/[\s\-–—_.]/g, "");
+    const s = String(raw || "").toUpperCase().replace(/P/g, "Р").replace(/T/g, "Т").replace(/[\s\-–—_.]/g, "");
     return Object.keys(GROUP_SUBJECTS).find((g) => g.replace("-", "") === s) || "";
   };
 
