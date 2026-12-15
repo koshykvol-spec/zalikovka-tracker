@@ -822,8 +822,11 @@
   function releaseDate(id) {
     var r = release;
     if (r.dates && /^\d{4}-\d{2}-\d{2}$/.test(r.dates[id] || "")) return r.dates[id];
-    var per = Math.max(1, +r.perWeek || 1);
-    return addDays(r.startDate, Math.floor((id - r.firstPr) / per) * 7);
+    var pat = (r.pattern && r.pattern.length) ? r.pattern : [Math.max(1, +r.perWeek || 1)];
+    var k = id - r.firstPr, cyc = pat.reduce(function (a, b) { return a + b; }, 0), rem = k % cyc;
+    var wk = Math.floor(k / cyc) * pat.length, acc = 0;
+    for (var pi = 0; pi < pat.length; pi++) { acc += pat[pi]; if (rem < acc) { wk += pi; break; } }
+    return addDays(r.startDate, wk * 7);
   }
   function isOpen(id) {
     if (!release.firstPr || id < release.firstPr) return true;   // firstPr 0 — розкладу немає
@@ -868,6 +871,7 @@
         firstPr: has ? (+d.firstPr || 0) : RELEASE_DEFAULT.firstPr,
         startDate: /^\d{4}-\d{2}-\d{2}$/.test(d.startDate || "") ? d.startDate : RELEASE_DEFAULT.startDate,
         perWeek: +d.perWeek || RELEASE_DEFAULT.perWeek,
+        pattern: Array.isArray(d.pattern) ? d.pattern.map(Number).filter(function (n) { return n >= 1 && n <= 10; }) : null,
         dates: d.dates || {},
         force: d.force || {}
       };

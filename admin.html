@@ -96,7 +96,7 @@
       <div class="row">
         <label>Перша закрита ПР (0 — без розкладу)<input id="firstPr" type="number" min="0" max="100" style="width:90px"></label>
         <label>Дата відкриття першої групи<input id="startDate" type="date"></label>
-        <label>Робіт на тиждень<input id="perWeek" type="number" min="1" max="10" style="width:90px"></label>
+        <label>Робіт на тиждень (2 або чергування: 1,2)<input id="perWeek" type="text" inputmode="numeric" placeholder="2 або 1,2" style="width:120px"></label>
         <button id="recalc" type="button">Перерахувати дати за розкладом</button>
       </div>
       <p class="sub" style="margin:10px 0 0">«Перерахувати» скидає окремо задані дати. Режим «показати» / «сховати» завжди сильніший за дату.</p>
@@ -214,18 +214,30 @@
   let force = {};   // id -> "show" | "hide"
   let loaded = null; // знімок збереженого стану для підсвічування змін
 
+  function parsePattern(v) {
+    const a = String(v == null ? "" : v).split(/[^0-9]+/).filter(Boolean).map(Number).filter((n) => n >= 1 && n <= 10).slice(0, 8);
+    return a.length ? a : null;
+  }
+  // тиждень (0,1,2…) для роботи з порядковим номером k; pattern — цикл «скільки робіт на тиждень»
+  function weekOf(k, pat) {
+    const cyc = pat.reduce((a, b) => a + b, 0), r = k % cyc;
+    let w = Math.floor(k / cyc) * pat.length, acc = 0;
+    for (let i = 0; i < pat.length; i++) { acc += pat[i]; if (r < acc) return w + i; }
+    return w;
+  }
   function cfg() {
     const D = defaults(), fp = parseInt($("firstPr").value, 10);
     return {
       firstPr: Number.isFinite(fp) && fp > 0 ? fp : 0,
       startDate: validDay($("startDate").value) ? $("startDate").value : D.startDate,
-      perWeek: Math.max(1, +$("perWeek").value || D.perWeek)
+      pattern: parsePattern($("perWeek").value) || [D.perWeek],
+      get perWeek() { return this.pattern[0]; }
     };
   }
   const relWorks = () => { const f = cfg().firstPr; return f ? subj().works.filter((w) => w.id >= f) : []; };
   function scheduled(id) {
     const c = cfg();
-    return addDays(c.startDate, Math.floor((id - c.firstPr) / c.perWeek) * 7);
+    return addDays(c.startDate, weekOf(id - c.firstPr, c.pattern) * 7);
   }
   function effectiveDate(id) { return dates[id] || scheduled(id); }
   function stateOf(id) {
@@ -278,7 +290,7 @@
     const d = snap.exists() ? snap.data() : null;
     $("firstPr").value = d ? (+d.firstPr || 0) : D.firstPr;          // 0 — без розкладу
     $("startDate").value = d && validDay(d.startDate) ? d.startDate : D.startDate;
-    $("perWeek").value = d ? (+d.perWeek || D.perWeek) : D.perWeek;
+    $("perWeek").value = (d && parsePattern((d.pattern || []).join(","))) ? d.pattern.join(",") : (d ? (+d.perWeek || D.perWeek) : D.perWeek);
     dates = Object.assign({}, (d && d.dates) || {});
     force = Object.assign({}, (d && d.force) || {});
     loaded = { dates: Object.assign({}, dates), force: Object.assign({}, force) };
